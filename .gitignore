@@ -287,3 +287,10 @@ _test_*.py
 /media.txt
 /seg.ts
 *.ts.tmp
+
+# Clips Kitty Fire Kitty, the hosted page: its local settings (Firebase config, engine
+# URL) and its build output. ui/.env.hosted.example stays in the repo.
+ui/.env.hosted.local
+ui/dist-hosted/
+.firebase/
+.firebaserc

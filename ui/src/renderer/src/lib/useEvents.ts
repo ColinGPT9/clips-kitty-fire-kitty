@@ -9,6 +9,9 @@ export function useEvents(onEvent: (event: StudioEvent) => void): void {
   handler.current = onEvent
 
   useEffect(() => {
+    // Clips Kitty Fire Kitty (the hosted page): no socket. The engine's /ws there would
+    // broadcast every visitor's jobs, so it is closed and the page polls.
+    if (import.meta.env.VITE_HOSTED === '1') return
     let socket: WebSocket | null = null
     let retry: ReturnType<typeof setTimeout> | null = null
     let closed = false

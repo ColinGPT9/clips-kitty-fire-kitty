@@ -1,0 +1,258 @@
+{
+  "CLIPS_SCHEMA": {
+    "type": "object",
+    "properties": {
+      "clips": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "number"
+            },
+            "end": {
+              "type": "number"
+            },
+            "score": {
+              "type": "number"
+            },
+            "engagement": {
+              "type": "number"
+            },
+            "trending": {
+              "type": "boolean"
+            },
+            "hook": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "score",
+            "engagement",
+            "trending",
+            "hook",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "clips"
+    ],
+    "additionalProperties": false
+  },
+  "WINDOWS_SCHEMA": {
+    "type": "object",
+    "properties": {
+      "clips": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "number"
+            },
+            "end": {
+              "type": "number"
+            },
+            "score": {
+              "type": "number"
+            },
+            "engagement": {
+              "type": "number"
+            },
+            "hook": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "start",
+            "end",
+            "score",
+            "engagement",
+            "hook",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "clips"
+    ],
+    "additionalProperties": false
+  },
+  "ORDER_SCHEMA": {
+    "type": "object",
+    "properties": {
+      "order": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        }
+      }
+    },
+    "required": [
+      "order"
+    ],
+    "additionalProperties": false
+  },
+  "INTENT_SCHEMA": {
+    "type": "object",
+    "properties": {
+      "targets": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "what": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "topic",
+                "moment"
+              ]
+            },
+            "strength": {
+              "type": "string",
+              "enum": [
+                "must",
+                "strong",
+                "prefer"
+              ]
+            },
+            "terms": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "what",
+            "kind",
+            "strength",
+            "terms"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "styles": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "style": {
+              "type": "string",
+              "enum": [
+                "funny",
+                "laughing",
+                "hype",
+                "reactions",
+                "arguments",
+                "emotional"
+              ]
+            },
+            "strength": {
+              "type": "string",
+              "enum": [
+                "strong",
+                "prefer"
+              ]
+            }
+          },
+          "required": [
+            "style",
+            "strength"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "avoid": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "targets",
+      "styles",
+      "avoid"
+    ],
+    "additionalProperties": false
+  },
+  "METADATA_SCHEMA": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "hashtags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "title",
+      "description",
+      "hashtags"
+    ],
+    "additionalProperties": false
+  },
+  "BATCH_SCHEMA": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "index": {
+              "type": "integer"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "hashtags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "index",
+            "title",
+            "description",
+            "hashtags"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  }
+}
