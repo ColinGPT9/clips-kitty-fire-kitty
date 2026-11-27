@@ -1,0 +1,57 @@
+<!doctype html>
+<!--
+  Clips Kitty Fire Kitty: the page that replaces the web demo after judging.
+  docs/HOSTED-SETUP.md "After judging" step 2: copy this to
+  ui/dist-hosted/hosted.html (and index.html), fill in @REPO_URL@, then
+  run the same Firebase deploy command.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clips Kitty Fire Kitty</title>
+<meta name="description" content="Clips Kitty Fire Kitty is the web version of Clips Kitty, the free, open-source app that turns long videos into Shorts. Get the free Clips Kitty desktop app for Windows.">
+<link rel="icon" href="/favicon.ico">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Clips Kitty">
+<meta property="og:title" content="Clips Kitty Fire Kitty">
+<meta property="og:description" content="The web version of Clips Kitty, the free, open-source app that turns long videos into Shorts.">
+<meta property="og:image" content="/og-image.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Clips Kitty Fire Kitty">
+<meta name="twitter:description" content="The web version of Clips Kitty, the free, open-source app that turns long videos into Shorts.">
+<meta name="twitter:image" content="/og-image.png">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "SoftwareApplication",
+ "name": "Clips Kitty Fire Kitty",
+ "alternateName": "Clips Kitty web version",
+ "brand": {"@type": "Brand", "name": "Clips Kitty"},
+ "description": "The web version of Clips Kitty, the free, open-source app that turns long videos into Shorts.",
+ "applicationCategory": "MultimediaApplication",
+ "operatingSystem": "Windows",
+ "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+ "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+ "url": "https://colingpt9.github.io/clips-studio/",
+ "sameAs": ["https://github.com/ColinGPT9/clips-studio", "@REPO_URL@"]}
+</script>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+         background: #170d09; color: #fff3e8; font: 17px/1.55 system-ui, sans-serif; }
+  main { max-width: 34rem; padding: 2rem 16px; text-align: center; }
+  h1 { font-size: 1.6rem; margin: 0 0 0.75rem; }
+  a { color: #ff7a1a; }
+  p { color: #d9b8a3; margin: 0.5rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The Clips Kitty Fire Kitty web demo has ended</h1>
+  <p>Thank you for trying it during #BuildHybridAI.</p>
+  <p>Clips Kitty Fire Kitty was the web version of Clips Kitty, the free, open-source app that turns long videos into Shorts.</p>
+  <p><a href="https://colingpt9.github.io/clips-studio/">Get the free Clips Kitty desktop app</a>
+     (source: <a href="https://github.com/ColinGPT9/clips-studio">github.com/ColinGPT9/clips-studio</a>)</p>
+  <p>The code of Clips Kitty Fire Kitty (AGPL-3.0): <a href="@REPO_URL@">@REPO_URL@</a></p>
+</main>
+</body>
+</html>

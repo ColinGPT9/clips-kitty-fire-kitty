@@ -1,5 +1,23 @@
 <div align="center">
 
+<img src="docs/brand/clips-kitty-fire-kitty.png" alt="Clips Kitty Fire Kitty, a little red and orange fire cat" width="200">
+
+# Clips Kitty Fire Kitty
+
+**Clips Kitty Fire Kitty turns a long video into Shorts with Gemini, on your own computer when it can.**
+
+**Try it in Chrome: <link to come>**
+
+</div>
+
+- **How it uses Firebase AI Logic.** Every generative AI decision (picking the best moments, ranking them, titles and hashtags, reading what you ask for, writing animations, and AI Chat) is a Gemini prompt made from the page with the Firebase AI Logic hybrid SDK. Each prompt runs on your device with Gemini Nano in Chrome when it fits, and in cloud Gemini otherwise; each answer shows where it ran. AI Chat uses cloud Gemini function calling over Clips Kitty's own MCP server. App Check protects every request. The server runs only small perception models that measure the video (Whisper, YOLOv8, TalkNet and others) and FFmpeg. How it works: [docs/HYBRID.md](docs/HYBRID.md).
+- **Built on Clips Kitty.** Clips Kitty Fire Kitty is the web version of Clips Kitty, the free, open-source Windows app that turns long videos into Shorts (described below), built for #BuildHybridAI 2026. Get the free Clips Kitty desktop app: [colingpt9.github.io/clips-studio](https://colingpt9.github.io/clips-studio/) or the [Microsoft Store](https://apps.microsoft.com/detail/9NB6XT7DSQZZ). What is new since Nov 11: [docs/BUILT-NOV-11-30.md](docs/BUILT-NOV-11-30.md). Host your own: [docs/HOSTED-SETUP.md](docs/HOSTED-SETUP.md).
+- **Licence and source.** AGPL-3.0, like Clips Kitty ([LICENSE](LICENSE), [NOTICE](NOTICE)). The source is this repository, and the page links to the exact version it runs.
+
+---
+
+<div align="center">
+
 **English** · [简体中文](docs/readme/README_zh.md) · [日本語](docs/readme/README_ja.md) · [한국어](docs/readme/README_ko.md) · [Türkçe](docs/readme/README_tr.md) · [Русский](docs/readme/README_ru.md) · [Tiếng Việt](docs/readme/README_vi.md) · [ไทย](docs/readme/README_th.md) · [Deutsch](docs/readme/README_de.md) · [Español](docs/readme/README_es.md) · [Français](docs/readme/README_fr.md) · [Português (Brasil)](docs/readme/README_pt-BR.md) · [العربية](docs/readme/README_ar.md) · [Bahasa Indonesia](docs/readme/README_id.md) · [Italiano](docs/readme/README_it.md) · [हिन्दी](docs/readme/README_hi.md) · [বাংলা](docs/readme/README_bn.md) · [Filipino](docs/readme/README_tl.md) · [اردو](docs/readme/README_ur.md)
 
 </div>

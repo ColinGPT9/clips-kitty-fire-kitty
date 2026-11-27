@@ -130,6 +130,23 @@ significant ones, with their licences:
                                          both notices are in
                                          third_party/icons/NOTICE.md
 
+Clips Kitty Fire Kitty, the hosted web version (its page and its server, not the Windows
+installer), adds:
+
+  firebase 13.4.0           Apache-2.0   the web page's Firebase JS SDK: App
+                                         Check, Remote Config, and Firebase AI
+                                         Logic (@firebase/ai 3.1.0), which
+                                         runs Gemini on the device or in the
+                                         cloud (Google)
+  @modelcontextprotocol/    Apache-2.0   the web page's MCP client, which
+  client 2.4.0                           reaches the engine's MCP server over
+                                         HTTP for AI Chat
+  PyJWT                     MIT          checks App Check tokens on the server
+                                         against Google's public keys; with
+                                         its [crypto] extra, which uses the
+                                         cryptography package already listed
+                                         in requirements.txt
+
 The E-BARD detection model (https://github.com/GabrieleGiudic/E-BARD) is licensed under
 Creative Commons Attribution 4.0 International (CC BY 4.0,
 https://creativecommons.org/licenses/by/4.0/). Clips Kitty uses its YOLOv8n

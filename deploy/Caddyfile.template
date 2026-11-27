@@ -1,0 +1,26 @@
+# Clips Kitty Fire Kitty: Caddy in front of the engine. deploy/setup-lightsail.sh writes
+# this to /etc/caddy/Caddyfile with @DOMAIN@ filled in (the server's sslip.io
+# name). Caddy gets and renews the HTTPS certificate on its own.
+@DOMAIN@ {
+	# Uploads are up to 500 MB (hosted/limits.py), plus room for the request.
+	request_body {
+		max_size 520MB
+	}
+
+	# Only the engine's own tools may send this header, over loopback.
+	# A copy sent from outside is removed here, before the engine sees it.
+	request_header -X-CK-Internal
+
+	# The engine's health check is for this server only.
+	@health path /health
+	respond @health 404
+
+	header Strict-Transport-Security "max-age=31536000"
+
+	# flush_interval -1 keeps long-polls and big responses unbuffered.
+	# Caddy sets X-Forwarded-For to the visitor's address; the engine trusts
+	# it only on requests from 127.0.0.1.
+	reverse_proxy 127.0.0.1:8765 {
+		flush_interval -1
+	}
+}

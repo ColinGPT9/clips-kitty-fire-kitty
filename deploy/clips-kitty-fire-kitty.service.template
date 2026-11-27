@@ -1,0 +1,54 @@
+# Clips Kitty Fire Kitty: the hosted Clips Kitty engine. deploy/setup-lightsail.sh writes
+# this to /etc/systemd/system/clips-kitty-fire-kitty.service with the @...@ values filled
+# in. Only non-secret settings are here. The passphrase and the WoopSocial key
+# live in /etc/clips-kitty-fire-kitty.env (root only, 0600), written by
+# deploy/owner-setup.sh.
+[Unit]
+Description=Clips Kitty Fire Kitty engine (Clips Kitty on the web)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@USER@
+# The group the HyperFrames render user shares with the engine, for the
+# scratch and animations folders only (see deploy/clips-kitty-fire-kitty-render.sh).
+SupplementaryGroups=clips-kitty-fire-kitty
+WorkingDirectory=@REPO@
+EnvironmentFile=/etc/clips-kitty-fire-kitty.env
+# The finished example's video ids (not secret; edit and restart).
+EnvironmentFile=-/etc/clips-kitty-fire-kitty.public.env
+Environment=CLIPS_KITTY_HOSTED=1
+Environment=CLIPS_STUDIO_DATA_DIR=/var/lib/clips-kitty-fire-kitty
+Environment=CK_PUBLIC_HOST=@DOMAIN@
+Environment=CK_ALLOWED_ORIGINS=https://@PROJECT_ID@.web.app,https://@PROJECT_ID@.firebaseapp.com
+Environment=CK_FIREBASE_PROJECT_NUMBER=@PROJECT_NUMBER@
+Environment=CK_FIREBASE_APP_ID=@APP_ID@
+Environment=CK_SOURCE_URL=@SOURCE_URL@
+Environment=CLIPS_STUDIO_FFMPEG=/opt/ffmpeg/bin/ffmpeg
+Environment=CLIPS_STUDIO_FFPROBE=/opt/ffmpeg/bin/ffprobe
+Environment=CLIPS_STUDIO_NODE=/usr/bin/node
+Environment=CLIPS_STUDIO_HYPERFRAMES=/opt/clips-kitty-fire-kitty/hyperframes
+Environment=CLIPS_STUDIO_HYPERFRAMES_CACHE=/opt/clips-kitty-fire-kitty/hyperframes/cache
+# HyperFrames runs as the ckrender user through this wrapper (sudoers allows
+# exactly this one command). Its project folders must sit under TMPDIR.
+Environment=CK_RENDER_WRAPPER=/usr/local/sbin/clips-kitty-fire-kitty-render
+Environment=TMPDIR=/var/lib/clips-kitty-fire-kitty/tmp
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONUTF8=1
+# --config belongs to the top-level parser (main.py), so it comes before serve.
+ExecStart=@REPO@/.venv/bin/python main.py --config /var/lib/clips-kitty-fire-kitty/settings.yaml serve --host 127.0.0.1 --port 8765
+Restart=always
+RestartSec=5
+MemoryMax=14G
+Nice=5
+# New files are the engine's alone. The render wrapper opens up only the
+# folders a render needs.
+UMask=0077
+# /usr, /boot and /etc are read-only for the engine. NoNewPrivileges is left
+# off on purpose: the engine starts the render wrapper with sudo.
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
