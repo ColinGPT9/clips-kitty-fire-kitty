@@ -66,8 +66,9 @@ When these are done, paste your note (project ID, project number, App ID, the co
 3. Description (it starts with "Clips Kitty" so search engines and AI assistants tie it to Clips Kitty), paste:
    `Clips Kitty Fire Kitty: the web version of Clips Kitty, the free, open-source app that turns long videos into Shorts. Gemini on your own computer when it can, through Firebase AI Logic. Built for #BuildHybridAI.`
 4. Click **Create**.
-5. Tell the agent "go for the push". The push waits until the text box (#304) and HyperFrames (#305) are merged into the main app.
-6. After the push: on the repo page, the gear next to **About** > **Topics**, paste:
+5. Before the push, switch GitHub Actions off: on the new repo, **Settings > Actions > General > Actions permissions > Disable actions > Save**. The repo is a copy of Clips Kitty, so it carries Clips Kitty's workflows; with Actions on, the push itself would start them, and one of them commits to the repo every day. Clips Kitty Fire Kitty needs none of them, so leave Actions off through judging.
+6. Tell the agent "go for the push". The push waits until the text box (#304) and HyperFrames (#305) are merged into the main app.
+7. After the push: on the repo page, the gear next to **About** > **Topics**, paste:
    `clips-kitty youtube-shorts short-form-video video-clipping ai-video-editor gemini gemini-nano firebase firebase-ai-logic hybrid-ai on-device-ai chrome-built-in-ai mcp buildhybridai`
    and set **Website** to the page's address (`https://<project-id>.web.app`).
 
@@ -79,7 +80,8 @@ Only after the push in step 9.
    ```
    git clone https://github.com/ColinGPT9/clips-kitty-fire-kitty && cd clips-kitty-fire-kitty && sudo bash deploy/setup-lightsail.sh <ip-with-dashes>.sslip.io <project-id> <project-number> <app-id>
    ```
-3. Press Enter and wait until it says it is finished. Running it again later updates the server in place.
+3. Press Enter and wait until it says it is finished (about 15 minutes). Keep this tab open the whole time. If it stops or disconnects, open **Connect using SSH** again and paste the same line: it picks up safely where it can.
+4. Running it again later updates the server in place.
 
 ### 7. Give the server your posting details (2 minutes)
 Right after step 6, in the same window.
@@ -95,6 +97,16 @@ When a builder asks for it.
 2. Firebase console > **App Check** > **Apps** > the three dots next to your `web` app > **Manage debug tokens** > **Add** > paste it > **Save**.
 3. Then **App Check** > **APIs** tab > **Firebase AI Logic** > **Enforce**. If it already says Enforced, leave it.
 4. The order matters: if enforcement is on before the debug token is added, the agents' tests are refused.
+
+### 10. Choose the finished example (5 minutes)
+When the agent says the sample is on the server. Without this, the page's **Open the finished example** button stays off.
+1. On the page, click **Use the sample** and wait until its clips show (a few minutes).
+2. Within a day of that run (a run is deleted after 24 hours unless it is the example), in the SSH window type:
+   `sudo bash deploy/public-example.sh`
+   It lists the finished videos, newest first. The first column is the video id.
+3. Type the same line with the sample's id after it, for example:
+   `sudo bash deploy/public-example.sh local_abc123def456`
+4. It restarts the engine, which stops any run in progress, so do it before judges visit.
 
 ## How the page goes online (the agent does this, on your go)
 On your PC, after step 8 and with `ui/.env.hosted.local` filled in:
@@ -114,7 +126,9 @@ The page is then at `https://<project-id>.web.app`. `firebase.json` holds the pa
 ## After judging (Dec 16 or later)
 Only you click these. About 10 minutes.
 
-1. **The server.** lightsail.aws.amazon.com > the `clips-kitty-fire-kitty` instance > the three dots > **Delete** > confirm. Then **Networking** > the static IP > **Delete** (a static IP that is not attached to a server is billed). Keep no snapshots. The WoopSocial key and the passphrase were only on that server, so they go with it.
+1. **The server.** lightsail.aws.amazon.com > the `clips-kitty-fire-kitty` instance > the three dots > **Delete** > confirm. Then **Networking** > the static IP > **Delete** (a static IP that is not attached to a server is billed). Keep no snapshots. The passphrase was only on that server, so it goes with it. The WoopSocial key is revoked in item 5.
 2. **The page.** Tell the agent "put up the ended page". It copies `deploy/ended.html.template` (with the links filled in) in place of the app and runs the same deploy command. The page keeps the name Clips Kitty Fire Kitty, its description, its sharing image and the Clips Kitty link, so search engines and AI assistants keep tying it to Clips Kitty. It says the demo has ended and links to the free Clips Kitty desktop app and to the code. The Firebase project can stay on the free Spark plan at no cost.
 3. **The repo** stays public with its `buildhybridai-2026` tag. You decide later whether to archive it (Settings > Archive this repository).
-4. **Optional clean-up:** in the Google Cloud console you can delete the reCAPTCHA key. Keep the Firebase project: deleting it takes the Clips Kitty Fire Kitty page down, and with it the link to Clips Kitty.
+4. **The App Check debug token.** Firebase console > **App Check** > **Apps** > the three dots next to your `web` app > **Manage debug tokens** > delete every token. A debug token lets whoever holds it past App Check for as long as it exists, and the project stays.
+5. **The WoopSocial key.** With the server gone, revoke the API key you typed in step 7 in WoopSocial, and make a new one if you need one.
+6. **Optional clean-up:** in the Google Cloud console you can delete the reCAPTCHA key. Keep the Firebase project: deleting it takes the Clips Kitty Fire Kitty page down, and with it the link to Clips Kitty.

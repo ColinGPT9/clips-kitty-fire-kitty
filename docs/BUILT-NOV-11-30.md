@@ -2,7 +2,7 @@
 
 Clips Kitty Fire Kitty is built on Clips Kitty, an existing open-source desktop app. The #BuildHybridAI rules allow an existing app if it is significantly updated and the entry says what was built in the submission window. This page says exactly that, from the git history.
 
-PR numbers link to pull requests in [ColinGPT9/clips-studio](https://github.com/ColinGPT9/clips-studio), where the work was reviewed and merged. Clips Kitty Fire Kitty's repo carries the same history, so every commit id below is in it too. Commits that only raise the README's star goal or add a README badge are left out.
+PR numbers link to pull requests in [ColinGPT9/clips-studio](https://github.com/ColinGPT9/clips-studio), where the work is reviewed. Clips Kitty Fire Kitty's repo is pushed from the branch these commits were made on, so it carries the same history and every commit id below is in it too. (If a pull request is later squash-merged into Clips Kitty, its commit there gets a new id; the ids here stay the ones in Clips Kitty Fire Kitty's history.) Commits that only raise the README's star goal or add a README badge are left out.
 
 ## 1. Before Nov 11: the existing app
 
@@ -37,6 +37,9 @@ From `git log --reverse 2ea80d31..HEAD`, star-goal and badge commits left out.
 | Nov 25 | 98498eaa, 3a5bb246, d37f42cb, 461c969b | Merges of the text box branch into the HyperFrames branch | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
 | Nov 26 | 91e77998 | Check weekly for new HyperFrames versions | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
 | Nov 26 | 12f74a81 | Run the HyperFrames check on pull requests that change its pins | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
+| Nov 27 | 4ba2267b | AI Chat: the click-through fixes from the editor build | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
+| Nov 27 | 84eadac7 | Merge of the text box branch into the HyperFrames branch | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
+| Nov 27 | c0eed694 | AI Chat: a HyperFrames Try example | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
 
 ### Fixes and other changes to the app
 
@@ -79,7 +82,7 @@ Everything below is new in this repo and sits behind the hosted switch (`CLIPS_K
 The commit list for this part is added at the submission tag (`buildhybridai-2026`):
 
 ```
-git log --reverse 12f74a81..buildhybridai-2026
+git log --reverse c0eed694..buildhybridai-2026
 ```
 
 Every generative AI decision in the hosted version is made by Gemini through Firebase AI Logic. The server runs only the desktop app's perception models, which measure the video and generate nothing: Whisper (speech to text, with the Silero voice detector inside it), YOLOv8 (where people are), OpenCV's face detector (to refine the crop), TalkNet (who is talking), PANNs (sounds such as laughter and cheering), RapidOCR (on-screen game text), and, only when the second speaker's caption colour is on, pyannote segmentation-3.0 and WeSpeaker ResNet34 (which voice is speaking).

@@ -38,6 +38,13 @@ LOGIN_USER="${SUDO_USER:-}"
 	fail "run it with sudo from your normal login (ubuntu), not as root"
 as_user() { sudo -u "$LOGIN_USER" -H "$@"; }
 
+# The engine runs as its own system user, never as the login user: on
+# Lightsail's Ubuntu image the login user may sudo anything with no password
+# (cloud-init), so an engine running as it would be root in all but name.
+# ckengine has no login, no shell and one sudo permission: the render wrapper.
+# It reads the repo and its venv but can't change them.
+ENGINE_USER=ckengine
+ENGINE_HOME=/var/lib/ckengine
 DATA=/var/lib/clips-kitty-fire-kitty
 ENV_FILE=/etc/clips-kitty-fire-kitty.env
 PUBLIC_ENV=/etc/clips-kitty-fire-kitty.public.env
@@ -47,6 +54,12 @@ SUDOERS=/etc/sudoers.d/clips-kitty-fire-kitty-render
 HF_OPT=/opt/clips-kitty-fire-kitty/hyperframes
 GROUP=clips-kitty-fire-kitty
 RENDER_USER=ckrender
+# HyperFrames' own small files (fonts it compressed, its project history),
+# which it would otherwise keep in the read-only cache under /opt.
+RENDER_STATE=/var/cache/clips-kitty-fire-kitty-render
+# A fresh server is often still installing updates for its first minutes:
+# wait for the package lock instead of stopping.
+APT_WAIT=(-o DPkg::Lock::Timeout=600)
 
 # FFmpeg 8.1, the same release line the desktop app is tested on
 # (scripts/fetch_ffmpeg.py pins 8.1.2). A dated BtbN build, never a
@@ -73,11 +86,12 @@ fi
 # ---- 1. system packages ------------------------------------------------------
 say "Installing system packages (a few minutes)"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
+apt-get "${APT_WAIT[@]}" update -q
 # python + build tools, Caddy for HTTPS, OpenCV's libraries, a font for
-# captions, and the libraries HyperFrames' headless Chrome needs.
-apt-get install -y -q \
-	python3 python3-venv python3-dev build-essential caddy curl ca-certificates git gnupg \
+# captions, the libraries HyperFrames' headless Chrome needs, and acl (to let
+# the engine's user into the repo folder only).
+apt-get "${APT_WAIT[@]}" install -y -q \
+	python3 python3-venv python3-dev build-essential caddy curl ca-certificates git gnupg acl \
 	xz-utils fonts-dejavu-core libgl1 libglib2.0-0t64 \
 	libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libgbm1 libasound2t64 libxkbcommon0 \
 	libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libdrm2 libpango-1.0-0 libcairo2 libcups2t64
@@ -104,26 +118,40 @@ if ! command -v node >/dev/null || ! node --version | grep -q '^v22\.'; then
 		gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
 	echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" \
 		>/etc/apt/sources.list.d/nodesource.list
-	apt-get update -q
-	apt-get install -y -q nodejs
+	apt-get "${APT_WAIT[@]}" update -q
+	apt-get "${APT_WAIT[@]}" install -y -q nodejs
 fi
 node --version | grep -q '^v22\.' || fail "Node 22 did not install"
 
-# ---- 4. the render user and the shared group ---------------------------------
-say "Making the render user ($RENDER_USER)"
+# ---- 4. the engine user, the render user and the shared group ----------------
+say "Making the engine user ($ENGINE_USER) and the render user ($RENDER_USER)"
 getent group "$GROUP" >/dev/null || groupadd --system "$GROUP"
+id -u "$ENGINE_USER" >/dev/null 2>&1 ||
+	useradd --system --user-group --no-create-home --home-dir "$ENGINE_HOME" \
+		--shell /usr/sbin/nologin "$ENGINE_USER"
+usermod -aG "$GROUP" "$ENGINE_USER"
 id -u "$RENDER_USER" >/dev/null 2>&1 ||
 	useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin \
 		--gid "$GROUP" "$RENDER_USER"
-usermod -aG "$GROUP" "$LOGIN_USER"
+# Its home holds only caches (Ultralytics' settings, Numba and the like).
+install -d -o "$ENGINE_USER" -g "$ENGINE_USER" -m 0700 "$ENGINE_HOME"
+# Older versions of this script ran the engine as the login user.
+gpasswd -d "$LOGIN_USER" "$GROUP" >/dev/null 2>&1 || true
 
 # ---- 5. the data folder ------------------------------------------------------
 # 0710: the render group may pass through to tmp/ and animations/ but can't
 # list the folder; everything else the engine writes is 0600/0700 (UMask).
-install -d -o "$LOGIN_USER" -g "$GROUP" -m 0710 "$DATA"
-install -d -o "$LOGIN_USER" -g "$GROUP" -m 2770 "$DATA/tmp" "$DATA/animations"
-install -d -o "$LOGIN_USER" -g "$LOGIN_USER" -m 0700 "$DATA/samples"
-install -o "$LOGIN_USER" -g "$LOGIN_USER" -m 0600 "$REPO/deploy/hosted-settings.yaml" "$DATA/settings.yaml"
+if [ -d "$DATA" ]; then
+	# Files an older version left owned by the login user become the engine's.
+	chown -R --from="$LOGIN_USER" "$ENGINE_USER" "$DATA"
+	chown -R --from=":$LOGIN_USER" ":$ENGINE_USER" "$DATA"
+fi
+install -d -o "$ENGINE_USER" -g "$GROUP" -m 0710 "$DATA"
+install -d -o "$ENGINE_USER" -g "$GROUP" -m 2770 "$DATA/tmp" "$DATA/animations"
+install -d -o "$ENGINE_USER" -g "$ENGINE_USER" -m 0700 "$DATA/samples"
+install -o "$ENGINE_USER" -g "$ENGINE_USER" -m 0600 "$REPO/deploy/hosted-settings.yaml" "$DATA/settings.yaml"
+# HyperFrames' own state: the render user's alone.
+install -d -o "$RENDER_USER" -g "$GROUP" -m 0700 "$RENDER_STATE" "$RENDER_STATE/fonts" "$RENDER_STATE/history"
 
 # ---- 6. Python packages ------------------------------------------------------
 say "Installing the Python packages (several minutes)"
@@ -168,12 +196,31 @@ else
 	echo "Warning: HyperFrames' headless Chrome was not found under $HF_OPT/cache" >&2
 fi
 
+# ---- 8b. the engine may read the code, not change it ---------------------------
+say "Letting $ENGINE_USER read the code"
+# Read for everyone, write for nobody but the login user. The repo and its
+# venv are the login user's; the engine runs from them as $ENGINE_USER.
+chmod -R o+rX,o-w "$REPO"
+# Pass through each folder above the repo (the login user's home is 0750),
+# without being able to list it: an ACL for this one user, nothing wider.
+dir="$REPO"
+while [ "$dir" != / ]; do
+	dir="$(dirname "$dir")"
+	sudo -u "$ENGINE_USER" test -x "$dir" || setfacl -m "u:$ENGINE_USER:--x" "$dir"
+done
+sudo -u "$ENGINE_USER" test -r "$REPO/main.py" ||
+	fail "$ENGINE_USER can't read $REPO/main.py"
+sudo -u "$ENGINE_USER" test -x "$REPO/.venv/bin/python" ||
+	fail "$ENGINE_USER can't run $REPO/.venv/bin/python"
+! sudo -u "$ENGINE_USER" test -w "$REPO/main.py" ||
+	fail "$ENGINE_USER can change $REPO/main.py; it should only read it"
+
 # ---- 9. the render wrapper and its one sudo permission -----------------------
 say "Allowing the engine to start HyperFrames as $RENDER_USER"
 install -o root -g root -m 0755 "$REPO/deploy/clips-kitty-fire-kitty-render.sh" "$WRAPPER"
 tmp_sudoers="$(mktemp)"
 printf '# Clips Kitty Fire Kitty: the engine may run the HyperFrames wrapper as root, which\n# runs it as %s in a sandbox. Nothing else.\n%s ALL=(root) NOPASSWD: %s\n' \
-	"$RENDER_USER" "$LOGIN_USER" "$WRAPPER" >"$tmp_sudoers"
+	"$RENDER_USER" "$ENGINE_USER" "$WRAPPER" >"$tmp_sudoers"
 visudo -cf "$tmp_sudoers" >/dev/null || fail "the sudoers line did not validate"
 install -o root -g root -m 0440 "$tmp_sudoers" "$SUDOERS"
 rm -f "$tmp_sudoers"
@@ -191,7 +238,7 @@ chmod 0644 "$PUBLIC_ENV"
 say "Starting the engine"
 ref="$(as_user git -C "$REPO" describe --tags --exact-match 2>/dev/null || as_user git -C "$REPO" rev-parse HEAD)"
 SOURCE_URL="https://github.com/ColinGPT9/clips-kitty-fire-kitty/tree/$ref"
-sed -e "s|@USER@|$LOGIN_USER|g" -e "s|@REPO@|$REPO|g" -e "s|@DOMAIN@|$DOMAIN|g" \
+sed -e "s|@USER@|$ENGINE_USER|g" -e "s|@HOME@|$ENGINE_HOME|g" -e "s|@REPO@|$REPO|g" -e "s|@DOMAIN@|$DOMAIN|g" \
 	-e "s|@PROJECT_ID@|$PROJECT_ID|g" -e "s|@PROJECT_NUMBER@|$PROJECT_NUMBER|g" \
 	-e "s|@APP_ID@|$APP_ID|g" -e "s|@SOURCE_URL@|$SOURCE_URL|g" \
 	"$REPO/deploy/clips-kitty-fire-kitty.service.template" >"$UNIT"
@@ -234,14 +281,34 @@ for _ in $(seq 1 40); do
 done
 [ "$https" = 1 ] || fail "HTTPS is not answering yet. Is port 443 open in the Lightsail firewall (IPv4 and IPv6)? See: sudo journalctl -u caddy -n 80"
 
-# ---- 14. a quick check that the sandbox starts -------------------------------
-scratch="$(as_user mktemp -d -p "$DATA/tmp" setup-check-XXXXXX)"
-if as_user sudo -n "$WRAPPER" "$scratch" -- --version >/dev/null 2>&1; then
-	echo "HyperFrames starts as $RENDER_USER: OK"
+# ---- 14. a real render in the sandbox ----------------------------------------
+# One small animation, made the way the engine makes one for a visitor: as
+# $ENGINE_USER, through the wrapper, as $RENDER_USER. Starting HyperFrames is
+# not enough: a render also needs its writable folders.
+say "Checking that an animation renders (up to 3 minutes)"
+check_out="$DATA/animations/setup-check"
+CHECK_LOG=/var/log/clips-kitty-fire-kitty-setup-check.log
+rm -rf "$check_out"
+if (cd "$REPO" && timeout 300 sudo -u "$ENGINE_USER" env -i \
+	PATH=/usr/local/bin:/usr/bin:/bin HOME="$ENGINE_HOME" PYTHONUTF8=1 \
+	CLIPS_KITTY_HOSTED=1 TMPDIR="$DATA/tmp" CK_RENDER_WRAPPER="$WRAPPER" \
+	CLIPS_STUDIO_HYPERFRAMES="$HF_OPT" CLIPS_STUDIO_HYPERFRAMES_CACHE="$HF_OPT/cache" \
+	CLIPS_STUDIO_NODE=/usr/bin/node CLIPS_STUDIO_FFMPEG=/opt/ffmpeg/bin/ffmpeg \
+	CLIPS_STUDIO_FFPROBE=/opt/ffmpeg/bin/ffprobe \
+	"$REPO/.venv/bin/python" -c '
+import sys
+from pathlib import Path
+from video import hyperframes as hf
+size = (640, 360)
+out = hf.make({"html": hf.skeleton(size, 1.0)}, size=size, fps=10, out_dir=Path(sys.argv[1]))
+print(out["file"])
+' "$check_out") >/dev/null 2>"$CHECK_LOG"; then
+	echo "An animation renders as $RENDER_USER: OK"
+	rm -f "$CHECK_LOG"
 else
-	echo "Warning: HyperFrames did not start as $RENDER_USER. Try: sudo -u $LOGIN_USER sudo -n $WRAPPER $scratch -- --version" >&2
+	echo "Warning: the test animation did not render as $RENDER_USER. The clips still work; animations will fail. Details: sudo tail -n 40 $CHECK_LOG" >&2
 fi
-rm -rf "$scratch"
+rm -rf "$check_out"
 
 cat <<DONE
 

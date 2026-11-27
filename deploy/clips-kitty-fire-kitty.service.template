@@ -10,6 +10,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+# Its own system user (deploy/setup-lightsail.sh): no login, no sudo except
+# the render wrapper. It reads the code in @REPO@ but can't change it.
 User=@USER@
 Group=@USER@
 # The group the HyperFrames render user shares with the engine, for the
@@ -20,6 +22,7 @@ EnvironmentFile=/etc/clips-kitty-fire-kitty.env
 # The finished example's video ids (not secret; edit and restart).
 EnvironmentFile=-/etc/clips-kitty-fire-kitty.public.env
 Environment=CLIPS_KITTY_HOSTED=1
+Environment=HOME=@HOME@
 Environment=CLIPS_STUDIO_DATA_DIR=/var/lib/clips-kitty-fire-kitty
 # AI Chat's MCP tools call the engine back here: keep it equal to --port below.
 Environment=CLIPS_STUDIO_API=http://127.0.0.1:8765
@@ -48,9 +51,11 @@ Nice=5
 # New files are the engine's alone. The render wrapper opens up only the
 # folders a render needs.
 UMask=0077
-# /usr, /boot and /etc are read-only for the engine. NoNewPrivileges is left
-# off on purpose: the engine starts the render wrapper with sudo.
+# /usr, /boot and /etc are read-only for the engine, and /home (where the
+# code is) too. NoNewPrivileges is left off on purpose: the engine starts the
+# render wrapper with sudo, the one command its user may run that way.
 ProtectSystem=full
+ProtectHome=read-only
 
 [Install]
 WantedBy=multi-user.target

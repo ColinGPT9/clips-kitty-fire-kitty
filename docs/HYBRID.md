@@ -34,8 +34,8 @@ The basketball models (E-BARD) are part of the desktop app's sports mode, which 
  ----------------------------------                    --------------------------
  1. App Check token (reCAPTCHA Enterprise)  ------->   checks it with Google's public keys
  2. "Use the sample" or upload a video      ------->   queues a run (one at a time)
-                                                       Whisper, YOLOv8, TalkNet, PANNs, RapidOCR
-                                                       measure the video
+                                                       Whisper, YOLOv8, TalkNet measure the video
+                                                       (PANNs and RapidOCR on gaming runs)
  3. waits for a prompt (long-poll)          <-------   "Picking clips": the prompt and its JSON schema
  4. Firebase AI Logic runs it:
     Gemini Nano on the device if it fits,
@@ -65,9 +65,9 @@ The engine is the desktop app's Python engine with one switch, `CLIPS_KITTY_HOST
 - **App Check on every request**, checked with Google's public keys (no service account, no secret). Clip playback uses a signed per-visitor link instead, because a `<video>` tag can't send headers.
 - **Visitors see only their own work**, which is deleted after 24 hours. An allow-list of routes; anything else is "Not part of the web demo."
 - **Uploads (up to 10 minutes) and a sample only.** No downloads from YouTube.
-- **Limits:** one run at a time per visitor, a small queue, 30 AI Chat messages an hour, 3 animations a day.
+- **Limits:** one run at a time per visitor, a small queue, 30 AI Chat actions an hour (each tool AI Chat uses counts once, and one message often uses 2 to 4), 3 animations a day.
 - **Posting only after a click, and only for the owner.** A visitor's run can never post. The owner unlocks posting with a passphrase; the plan card's button then posts through WoopSocial.
-- **HyperFrames animations** render on the server as a separate `ckrender` user in a systemd sandbox that can't read the engine's secrets or other visitors' files (`deploy/clips-kitty-fire-kitty-render.sh`). Raw HTML from the page is refused.
+- **HyperFrames animations** render on the server as a separate `ckrender` user in a systemd sandbox that can't read the engine's secrets or other visitors' files (`deploy/clips-kitty-fire-kitty-render.sh`). Raw HTML from the page is refused. The engine itself runs as its own system user, `ckengine`, which can read the code but not change it, and whose only sudo right is starting that sandbox.
 
 ## Every LLM call the pipeline makes
 
@@ -77,7 +77,7 @@ All of them go through the bridge, so all are Gemini through Firebase AI Logic. 
 | File:line | What | In Clips Kitty Fire Kitty? |
 |---|---|---|
 | analysis/highlights.py:459, :465 | clip picking (JSON with a schema) | yes, the main call |
-| analysis/fusion.py:1078 | ranking fused clips | yes, on gaming runs |
+| analysis/fusion.py:1078 | ranking fused clips | yes, on every run with two or more clips |
 | analysis/intent.py:366 | reading your focus words | yes, when you give a focus |
 | analysis/metadata.py:72, :127 | titles, descriptions and hashtags | yes |
 | video/hyperframes.py:527-528 | writing an animation (an HTML document) | yes, when AI Chat asks for a written animation; usually cloud |
