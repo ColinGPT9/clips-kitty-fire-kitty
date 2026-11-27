@@ -30,6 +30,11 @@ PURPOSES = {
 }
 DEFAULT_PURPOSE = "Thinking"
 
+# A written animation is a whole HTML document: room for it, which also sends
+# it to cloud Gemini by the page's budget rule (prompt + answer over the
+# device's 8,000 tokens), as the design expects.
+ANIMATION_ANSWER_TOKENS = 8192
+
 WHERE = {"on_device": "on your device", "in_cloud": "in the cloud"}
 
 
@@ -88,6 +93,8 @@ class BrowserBackend(LLMBackend):
         if not self.visitor:
             raise LLMError("not_configured", NO_PAGE)
         purpose = purpose_of_caller()
+        if max_tokens is None and purpose == PURPOSES["video.hyperframes"]:
+            max_tokens = ANIMATION_ANSWER_TOKENS
         # The length and the purpose, never the prompt itself.
         print(f"      Gemini in your browser: {purpose}, a prompt of {len(prompt)} characters")
         started = time.monotonic()

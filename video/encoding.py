@@ -314,7 +314,7 @@ _import_locks: dict[str, threading.Lock] = {}
 _import_locks_guard = threading.Lock()
 
 
-def import_local_source(src, dest, codec: str) -> bool:
+def import_local_source(src, dest, codec: str, max_seconds: float | None = None) -> bool:
     """Bring a video file from the user's disk into downloads/ as `dest`.
 
     Two rules, both from #122, where an H.265 recording failed at
@@ -338,6 +338,10 @@ def import_local_source(src, dest, codec: str) -> bool:
     carries PCM), only the sound is re-encoded. Anything the job would not
     convert (ProRes, old AVI codecs) is still re-encoded here.
 
+    `max_seconds` (the web demo's upload cap) stops the copy there, so a
+    file whose header claims a shorter length than it holds can't bring in
+    more. The desktop app leaves it unset.
+
     Returns False when nothing could be made of the file.
     """
     from pathlib import Path
@@ -356,14 +360,15 @@ def import_local_source(src, dest, codec: str) -> bool:
             discard(stale)
 
         tmp = dest.with_name(f"{dest.stem}.importing-{uuid.uuid4().hex[:8]}.mp4")
-        copy = [ffmpeg(), "-y", "-v", "error", "-i", str(src)]
+        limit = ["-t", f"{float(max_seconds):g}"] if max_seconds else []
+        copy = [ffmpeg(), "-y", "-v", "error", "-i", str(src), *limit]
         commands = []
         if codec == "h264" or codec in SLOW_SOURCE_CODECS:
             commands.append([*copy, "-c", "copy"])
             commands.append([*copy, "-c:v", "copy", "-c:a", "aac", "-b:a", "160k"])
         # -pix_fmt yuv420p: 10-bit sources (phone HDR, HEVC main10) aren't
         # accepted by h264_nvenc, so normalize to 8-bit.
-        commands.append([ffmpeg(), "-y", "-v", "error", *hwaccel_input_args(), "-i", str(src),
+        commands.append([ffmpeg(), "-y", "-v", "error", *hwaccel_input_args(), "-i", str(src), *limit,
                          *video_encoder_args(), "-pix_fmt", "yuv420p",
                          "-c:a", "aac", "-b:a", "160k"])
         try:

@@ -94,7 +94,15 @@ def _hosted_headers() -> dict:
 
     context = importlib.import_module("hosted.context")
     visitor = context.current()
-    return {"X-CK-Internal": context.INTERNAL_SECRET, "X-CK-Visitor": visitor} if visitor else {}
+    if not visitor:
+        return {}
+    headers = {"X-CK-Internal": context.INTERNAL_SECRET, "X-CK-Visitor": visitor}
+    # The page's own address, so the per-IP limits count this call too. The
+    # engine reads it only beside the internal secret.
+    ip = context.client_ip()
+    if ip:
+        headers["X-CK-Client-IP"] = ip
+    return headers
 
 
 # ---- the tools ---------------------------------------------------------------

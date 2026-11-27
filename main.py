@@ -289,7 +289,11 @@ def main() -> int:
             db.close()  # the server manages its own connections
             if args.host != "127.0.0.1":
                 print(f"  WARNING: binding {args.host} — this API has no authentication.")
-            uvicorn.run(create_app(config, args.config), host=args.host, port=args.port)
+            # Clips Kitty Fire Kitty: no access log, which would keep every
+            # media link's token in the server's journal.
+            hosted = os.environ.get("CLIPS_KITTY_HOSTED") == "1"
+            uvicorn.run(create_app(config, args.config), host=args.host, port=args.port,
+                        access_log=not hosted)
             return 0
 
         if args.command == "mcp":

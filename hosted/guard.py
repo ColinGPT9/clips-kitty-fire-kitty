@@ -43,6 +43,16 @@ OWNER_ONLY = ("Posting is on only for the app's owner in this demo. "
               "In the desktop app this button posts to your accounts.")
 NO_HTML = "Use a catalog block or describe the animation."
 BODY_MAX = 1024 * 1024
+# Every other request's body (POST /mcp, /hosted/run, /hosted/owner, a prompt's
+# answer): read here with this cap, so none can fill the engine's memory. Only
+# PUT /hosted/upload streams a big body, and checks its own size.
+ANY_BODY_MAX = 4 * 1024 * 1024
+STREAMED = {("PUT", "/hosted/upload")}
+# What a visitor never sees of a job: the server's file paths and the raw
+# request the job was made from.
+JOB_PRIVATE = ("log_path", "payload")
+# What only the owner sees of the WoopSocial status.
+WOOP_PRIVATE = ("key_tail", "project_id", "storage")
 
 _animation_files: dict[str, set[str]] = {}
 
@@ -83,8 +93,20 @@ def _anyone(ctx, m, plan):
 
 
 for _path in ("/hosted/session", "/hosted/agent-brief", "/animations/status",
-              "/animations/catalog", "/animations/guide", "/woopsocial/status"):
+              "/animations/catalog", "/animations/guide"):
     rule("GET", _path)(_anyone)
+
+
+@rule("GET", "/woopsocial/status")
+def _woop_status(ctx, m, plan):
+    if ctx["owner"]:
+        return
+
+    def hide(status, data):
+        if status == 200 and isinstance(data, dict):
+            return {k: v for k, v in data.items() if k not in WOOP_PRIVATE}
+        return data
+    plan.response = hide
 rule("PUT", "/hosted/upload")(_anyone)
 rule("POST", "/hosted/run")(_anyone)
 rule("POST", "/hosted/owner")(_anyone)
@@ -121,6 +143,8 @@ def _see_clip(ctx, clip_id: int) -> None:
 
 
 def _with_note(d, row: dict) -> dict:
+    for key in JOB_PRIVATE:
+        row.pop(key, None)
     if row.get("status") == "cancelled":
         note = visitors.note_for(d, str(row.get("video_id") or ""))
         if note:
@@ -192,26 +216,53 @@ def _get_job(ctx, m, plan):
 
     def note(status, data):
         if status == 200 and isinstance(data, dict):
-            return _with_db(lambda d: _with_note(d, data))
+            data = _with_db(lambda d: _with_note(d, data))
+            # The page's progress bar: where a running job is (stage, label,
+            # percent, eta_seconds), since the hosted page has no event stream.
+            if data.get("status") == "running" and RUNTIME.worker is not None:
+                data["progress"] = RUNTIME.worker.progress_snapshot(job_id)
         return data
     plan.response = note
 
 
 @rule("POST", r"/jobs/(\d+)/retry")
 def _retry(ctx, m, plan):
+    from hosted.inputs import BUSY
+
     job_id = int(m.group(1))
+    visitor = ctx["visitor"]
 
     def check(d):
-        if not visitors.owns_job(d, ctx["visitor"], job_id):
+        if not visitors.owns_job(d, visitor, job_id):
             raise Deny(404, NOT_HERE)
-        active = visitors.active_job(d, ctx["visitor"])
+        active = visitors.active_job(d, visitor)
         if active is not None and active != job_id:
             raise Deny(409, "You already have a video in line. Wait for it to finish first.")
-    _with_db(check)
+        row = d.get_job(job_id)
+        kind = row["type"] if row else ""
+        if kind == "process":
+            waiting = d.conn.execute(
+                "SELECT COUNT(*) FROM jobs WHERE status = 'queued' AND type = 'process'"
+            ).fetchone()[0]
+            if waiting >= limits.max_waiting():
+                raise Deny(503, BUSY)
+        return kind
+    # A retried run is a run: the same limits as POST /hosted/run, counted
+    # only when the retry is taken.
+    charge = _with_db(check) == "process" and not ctx["owner"]
+    ip = visitors.client_ip(ctx["scope"])
+    if charge:
+        if not limits.peek("run_visitor", visitor):
+            raise Deny(429, "That is all the runs for today on this page. Open the finished example.")
+        if not limits.peek("run_ip", ip):
+            raise Deny(429, "That is all the runs for today from this network. Open the finished example.")
 
     def clear_note(status, data):
         # A retried run is a fresh start: the old "page was closed" note goes.
         if status == 200:
+            if charge:
+                limits.hit("run_visitor", visitor)
+                limits.hit("run_ip", ip)
             _with_db(lambda d: visitors.set_note(d, visitors.job_video(d, job_id) or "", ""))
         return data
     plan.response = clear_note
@@ -404,7 +455,7 @@ def decide(scope) -> Plan:
 # ---- the ASGI layer ---------------------------------------------------------------
 
 
-async def _read_body(receive) -> bytes:
+async def _read_body(receive, cap: int = BODY_MAX) -> bytes:
     chunks, size = [], 0
     while True:
         message = await receive()
@@ -412,11 +463,33 @@ async def _read_body(receive) -> bytes:
             raise Deny(400, "The request was cut off.")
         chunk = message.get("body", b"")
         size += len(chunk)
-        if size > BODY_MAX:
+        if size > cap:
             raise Deny(413, "That request is too big.")
         chunks.append(chunk)
         if not message.get("more_body"):
             return b"".join(chunks)
+
+
+async def _capped(receive, scope):
+    """The whole body, read here under ANY_BODY_MAX, and a receive that
+    hands it on. A Content-Length over the cap is refused before reading."""
+    for key, value in scope.get("headers") or []:
+        if key.lower() == b"content-length":
+            try:
+                if int(value) > ANY_BODY_MAX:
+                    raise Deny(413, "That request is too big.")
+            except ValueError:
+                raise Deny(400, "That request could not be read.") from None
+    raw = await _read_body(receive, ANY_BODY_MAX)
+    sent = False
+
+    async def replay():
+        nonlocal sent
+        if sent:
+            return await receive()
+        sent = True
+        return {"type": "http.request", "body": raw, "more_body": False}
+    return replay, scope
 
 
 def _set_header(headers: list, name: bytes, value: bytes) -> list:
@@ -440,6 +513,10 @@ class GuardMiddleware:
             return await visitors.send_json(send, 404, {"detail": NOT_HERE})
         try:
             plan = decide(scope)
+            method = scope.get("method")
+            if plan.body is None and method in ("POST", "PUT", "PATCH", "DELETE") \
+                    and (method, scope.get("path")) not in STREAMED:
+                receive, scope = await _capped(receive, scope)
             if plan.body is not None:
                 raw = await _read_body(receive)
                 try:

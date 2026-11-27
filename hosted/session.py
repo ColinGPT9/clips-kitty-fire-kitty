@@ -49,7 +49,10 @@ def _place(d, job_id: int | None) -> dict:
     running = d.conn.execute(
         "SELECT COUNT(*) FROM jobs WHERE status = 'running' AND type = 'process'"
     ).fetchone()[0]
-    per = queue.estimate(d).get("per_video_seconds") or SECONDS_PER_RUN_GUESS
+    # Before this server has finished a run, the queue's own guess is an hour
+    # a video (a desktop's long VOD); a demo run is minutes.
+    est = queue.estimate(d)
+    per = (est.get("per_video_seconds") if est.get("samples") else 0) or SECONDS_PER_RUN_GUESS
     position = ahead + 1
     return {
         "job_id": job_id,

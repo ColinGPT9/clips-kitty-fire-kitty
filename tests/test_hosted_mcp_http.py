@@ -300,7 +300,9 @@ def test_each_tool_call_carries_the_visitor_over_loopback(client, engine):
     _call(client, sid, "list_videos")
     call = engine.calls[-1]
     assert call["visitor"] == A
-    assert call["headers"] == {"X-CK-Internal": context.INTERNAL_SECRET, "X-CK-Visitor": A}
+    # The page's own address rides along, so the per-IP limits count the call.
+    assert call["headers"] == {"X-CK-Internal": context.INTERNAL_SECRET, "X-CK-Visitor": A,
+                               "X-CK-Client-IP": "testclient"}
 
 
 def test_engine_refusal_reads_plainly(client, monkeypatch):

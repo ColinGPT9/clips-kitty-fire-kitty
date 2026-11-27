@@ -23,6 +23,7 @@ import json
 import os
 import re
 import secrets
+import threading
 import time
 
 from hosted import context
@@ -193,26 +194,46 @@ def _mac(key: bytes, *parts: str) -> str:
     return hmac.new(key, ".".join(parts).encode(), hashlib.sha256).hexdigest()
 
 
+# A token names its visitor by a handle, never the id itself: a shared clip or
+# download link must not carry the id that unlocks the visitor's videos, runs
+# and AI Chat. The handle is a keyed hash of the id (the key is per boot), and
+# this map turns it back. Oldest handles go first past HANDLES_MAX.
+HANDLES_MAX = 100_000
+_handles: dict[str, str] = {}
+_handles_lock = threading.Lock()
+
+
+def _handle(visitor: str) -> str:
+    handle = _mac(_MEDIA_KEY, "handle", visitor)[:32]
+    with _handles_lock:
+        if handle not in _handles:
+            while len(_handles) >= HANDLES_MAX:
+                _handles.pop(next(iter(_handles)), None)
+            _handles[handle] = visitor
+    return handle
+
+
 def media_token(visitor: str, *, now: float | None = None) -> str:
-    """`<visitor>.<exp>.<mac>`, valid 2 h, per visitor (not per clip), so the
-    page's mediaUrl() can stay synchronous."""
+    """`<handle>.<exp>.<mac>`, valid 2 h, per visitor (not per clip), so the
+    page's mediaUrl() can stay synchronous. The handle is opaque."""
     exp = str(int((now or time.time()) + MEDIA_TOKEN_S))
-    return f"{visitor}.{exp}.{_mac(_MEDIA_KEY, visitor, exp)}"
+    handle = _handle(visitor)
+    return f"{handle}.{exp}.{_mac(_MEDIA_KEY, handle, exp)}"
 
 
 def media_visitor(token: str | None, *, now: float | None = None) -> str | None:
     """The visitor a media token was made for, or None if it is not valid."""
     try:
-        visitor, exp, mac = str(token or "").split(".")
+        handle, exp, mac = str(token or "").split(".")
     except ValueError:
         return None
-    if not VISITOR_RE.match(visitor) or not exp.isdigit():
+    if not VISITOR_RE.match(handle) or not exp.isdigit():
         return None
     if int(exp) < (now or time.time()):
         return None
-    if not hmac.compare_digest(mac, _mac(_MEDIA_KEY, visitor, exp)):
+    if not hmac.compare_digest(mac, _mac(_MEDIA_KEY, handle, exp)):
         return None
-    return visitor
+    return _handles.get(handle)
 
 
 # ---- request helpers ---------------------------------------------------------
@@ -246,6 +267,12 @@ def client_ip(scope) -> str:
     entry (the one Caddy wrote)."""
     client = scope.get("client") or ("", 0)
     host = str(client[0])
+    if is_internal(scope):
+        # An AI Chat tool call: the outside address of the page's /mcp
+        # request, which server.mcp sends beside the internal secret.
+        sent = header(scope, "x-ck-client-ip").strip()
+        if sent:
+            return sent
     if host in LOOPBACK:
         forwarded = header(scope, "x-forwarded-for")
         if forwarded:

@@ -422,3 +422,37 @@ def test_sixty_long_polls_leave_the_engine_answering():
     finally:
         server.should_exit = True
         runner.join(10)
+
+
+# ---- the backend's answer room ---------------------------------------------------
+
+
+def _backend_asks(monkeypatch, purpose):
+    from llm import browser_bridge
+
+    got = {}
+
+    def fake_ask(visitor, **kw):
+        got.update(kw)
+        return {"text": "ok", "source": "in_cloud", "ms": 10}
+
+    monkeypatch.setattr(bridge, "ask", fake_ask)
+    monkeypatch.setattr(browser_bridge, "purpose_of_caller", lambda: purpose)
+    with context.use(A):
+        backend = browser_bridge.BrowserBackend()
+    backend.generate("write it")
+    return got
+
+
+def test_a_written_animation_asks_for_room_so_it_goes_to_the_cloud(monkeypatch):
+    from llm import browser_bridge
+
+    got = _backend_asks(monkeypatch, "Writing an animation")
+    assert got["max_output_tokens"] == browser_bridge.ANIMATION_ANSWER_TOKENS
+    # The page's rule: prompt + answer over the device's 8,000 tokens goes to the cloud.
+    assert got["max_output_tokens"] > 8000
+
+
+def test_other_prompts_keep_their_own_answer_room(monkeypatch):
+    got = _backend_asks(monkeypatch, "Picking clips")
+    assert got["max_output_tokens"] is None

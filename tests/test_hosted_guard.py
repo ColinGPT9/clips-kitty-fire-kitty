@@ -166,7 +166,11 @@ def test_session_shape(hosted):
     assert body["owner"] is False
     assert "llm_backend" not in body
     assert body["public_video_ids"] == ["local_public00001"]
-    assert body["media_token"].startswith(A + ".")
+    from hosted import visitors
+
+    # The token is opaque: a shared clip link never carries the visitor id.
+    assert A not in body["media_token"]
+    assert visitors.media_visitor(body["media_token"]) == A
     assert body["source_url"]
     assert body["limits"]["upload_max_minutes"] == 10
 
@@ -250,6 +254,24 @@ def test_cancelled_job_shows_the_bridge_note(hosted):
     assert body["error"] == "Stopped: the page was closed."
 
 
+def test_running_job_carries_its_progress(hosted, monkeypatch):
+    from hosted import RUNTIME
+
+    job_id = hosted.job(A, "local_aaaaaaaaaaaa", status="running")
+    snap = {"stage": "transcribe", "label": "Transcribing", "percent": 40, "eta_seconds": 30}
+
+    class Worker:
+        def progress_snapshot(self, jid):
+            return snap if jid == job_id else None
+
+        def notify(self):
+            pass
+    monkeypatch.setattr(RUNTIME, "worker", Worker())
+    body = hosted.client.get(f"/jobs/{job_id}", headers=hdr()).json()
+    assert body["progress"] == snap
+    assert "log_path" not in body and "payload" not in body
+
+
 def test_delete_own_video_forgets_it(hosted):
     hosted.video(A, "local_aaaaaaaaaaaa")
     r = hosted.client.delete("/videos/local_aaaaaaaaaaaa", headers=hdr())
@@ -289,8 +311,14 @@ def test_media_token_expires(hosted):
     old = visitors.media_token(A, now=time.time() - 3 * 3600)
     assert visitors.media_visitor(old) is None
     assert visitors.media_visitor(_token(A)) == A
-    forged = _token(A).replace(A, B, 1)
+    assert A not in _token(A)
+    # B's handle with A's expiry and signature is not a token for anyone.
+    forged = ".".join([_token(B).split(".")[0], *_token(A).split(".")[1:]])
     assert visitors.media_visitor(forged) is None
+    # A well-formed handle nobody was given is not a token either.
+    handle = "c" * 32
+    exp = _token(A).split(".")[1]
+    assert visitors.media_visitor(f"{handle}.{exp}.{visitors._mac(visitors._MEDIA_KEY, handle, exp)}") is None
 
 
 def test_download_adds_attachment(hosted):
@@ -355,6 +383,115 @@ def test_loopback_post_jobs_with_an_upload_reroutes_to_run(hosted):
 def test_retry_own_job(hosted):
     job_id = hosted.job(A, "local_aaaaaaaaaaaa", status="failed")
     r = hosted.client.post(f"/jobs/{job_id}/retry", headers=hdr())
+    assert r.status_code == 200
+
+
+def _fail(hosted, job_id):
+    d = hosted.db()
+    try:
+        d.conn.execute("UPDATE jobs SET status = 'failed' WHERE id = ?", (job_id,))
+        d.conn.commit()
+    finally:
+        d.close()
+
+
+def test_a_retry_is_a_run_and_counts_against_the_daily_runs(hosted, monkeypatch):
+    monkeypatch.setenv("CK_LIMIT_RUN_VISITOR", "1")
+    job_id = hosted.job(A, "local_aaaaaaaaaaaa", status="failed")
+    assert hosted.client.post(f"/jobs/{job_id}/retry", headers=hdr()).status_code == 200
+    _fail(hosted, job_id)
+    r = hosted.client.post(f"/jobs/{job_id}/retry", headers=hdr())
+    assert r.status_code == 429
+    assert "all the runs for today" in r.json()["detail"]
+
+
+def test_a_retry_counts_against_the_network_too(hosted, monkeypatch):
+    monkeypatch.setenv("CK_LIMIT_RUN_IP", "1")
+    ja = hosted.job(A, "local_aaaaaaaaaaaa", status="failed")
+    jb = hosted.job(B, "local_bbbbbbbbbbbb", status="failed")
+    assert hosted.client.post(f"/jobs/{ja}/retry", headers=hdr()).status_code == 200
+    r = hosted.client.post(f"/jobs/{jb}/retry", headers=hdr(B))
+    assert r.status_code == 429
+    assert "from this network" in r.json()["detail"]
+
+
+def test_a_retry_is_refused_when_the_line_is_full(hosted, monkeypatch):
+    monkeypatch.setenv("CK_MAX_WAITING", "1")
+    hosted.job(B, "local_bbbbbbbbbbbb", status="queued")
+    job_id = hosted.job(A, "local_aaaaaaaaaaaa", status="failed")
+    r = hosted.client.post(f"/jobs/{job_id}/retry", headers=hdr())
+    assert r.status_code == 503
+    assert "busy" in r.json()["detail"]
+
+
+def test_a_run_from_ai_chat_counts_against_the_pages_network(hosted, monkeypatch):
+    """A loopback tool call carries the page's own address, so new visitor ids
+    through AI Chat can't get round the per-IP runs."""
+    monkeypatch.setenv("CK_LIMIT_RUN_IP", "1")
+    hosted.video(A, "local_aaaaaaaaaaaa", clips=0)
+    hosted.video(B, "local_bbbbbbbbbbbb", clips=0)
+    page = {"X-CK-Client-IP": "203.0.113.5"}
+    r = hosted.loop.post("/jobs", json={"url": "upload:local_aaaaaaaaaaaa"}, headers={**internal(A), **page})
+    assert r.status_code == 200, r.text
+    r = hosted.loop.post("/jobs", json={"url": "upload:local_bbbbbbbbbbbb"}, headers={**internal(B), **page})
+    assert r.status_code == 429
+    assert "from this network" in r.json()["detail"]
+
+
+def test_the_page_address_is_sent_only_beside_the_secret(hosted):
+    from hosted import visitors
+
+    scope = {"client": ("127.0.0.1", 1), "headers": [(b"x-ck-client-ip", b"198.51.100.7")]}
+    assert visitors.client_ip(scope) == "127.0.0.1"
+    scope = {"client": ("198.51.100.9", 1), "headers": [(b"x-ck-client-ip", b"198.51.100.7")]}
+    assert visitors.client_ip(scope) == "198.51.100.9"
+
+
+def test_tool_calls_carry_the_pages_address(hosted, monkeypatch):
+    from hosted import context
+    from server import mcp
+
+    monkeypatch.setenv("CLIPS_STUDIO_API", "http://127.0.0.1:8831")
+    with context.use(A), context.use_ip("203.0.113.5"):
+        headers = mcp._hosted_headers()
+    assert headers["X-CK-Client-IP"] == "203.0.113.5"
+    assert headers["X-CK-Visitor"] == A
+
+
+def test_a_job_shows_no_server_paths(hosted):
+    job_id = hosted.job(A, "local_aaaaaaaaaaaa", status="failed")
+    body = hosted.client.get(f"/jobs/{job_id}", headers=hdr()).json()
+    assert body["id"] == job_id
+    assert "log_path" not in body and "payload" not in body
+    for row in hosted.client.get("/jobs", headers=hdr()).json():
+        assert "log_path" not in row and "payload" not in row
+
+
+def test_woopsocial_status_hides_the_key_tail_from_visitors(hosted):
+    body = hosted.client.get("/woopsocial/status", headers=hdr()).json()
+    assert "enabled" in body
+    for key in ("key_tail", "project_id", "storage"):
+        assert key not in body
+
+
+@pytest.mark.parametrize("path", ["/mcp", "/hosted/owner", "/hosted/run", "/hosted/prompts/p_abc/answer"])
+def test_a_huge_body_is_refused_before_it_is_read(hosted, path):
+    big = b"x" * (4 * 1024 * 1024 + 1)
+    r = hosted.client.post(path, content=big, headers=hdr(**{"Content-Type": "application/json"}))
+    assert r.status_code == 413
+
+
+def test_a_huge_chunked_body_is_refused(hosted):
+    def chunks():
+        for _ in range(5):
+            yield b"x" * (1024 * 1024)
+    r = hosted.client.post("/hosted/owner", content=chunks(), headers=hdr(**{"Content-Type": "application/json"}))
+    assert r.status_code == 413
+
+
+def test_a_normal_body_still_arrives(hosted, monkeypatch):
+    monkeypatch.setenv("CK_OWNER_PASSPHRASE", "pw")
+    r = hosted.client.post("/hosted/owner", json={"passphrase": "pw"}, headers=hdr())
     assert r.status_code == 200
 
 
@@ -556,6 +693,9 @@ def test_every_offered_mcp_tool_gets_past_the_guard(hosted, monkeypatch):
         return r.json() if r.content else {}
 
     monkeypatch.setattr(mcp, "_request", through_app)
+    # add_animation waits for the re-render: no real waiting here.
+    monkeypatch.setattr(mcp, "_sleep", lambda s: None)
+    monkeypatch.setattr(mcp, "RENDER_WAIT_SECONDS", 1)
     args = {
         "list_videos": {}, "list_clips": {"video_id": "local_aaaaaaaaaaaa"}, "job_status": {"job_id": job_id},
         "queue_status": {}, "queue_video": {"url": "upload:local_aaaaaaaaaaaa"},

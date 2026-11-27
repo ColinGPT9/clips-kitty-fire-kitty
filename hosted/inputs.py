@@ -205,9 +205,10 @@ def run(body: RunIn, request: Request):
     if not is_owner:
         if not limits.peek("run_visitor", visitor):
             raise HTTPException(429, "That is all the runs for today on this page. Open the finished example.")
+        # An AI Chat tool call (internal) carries the page's own address, so
+        # it is charged to the same network as a run from the page.
         ip = visitors.client_ip(request.scope)
-        internal = bool(request.scope.get("ck_internal"))
-        if not internal and not limits.allow("run_ip", ip):
+        if not limits.allow("run_ip", ip):
             raise HTTPException(429, "That is all the runs for today from this network. Open the finished example.")
         limits.hit("run_visitor", visitor)
 
@@ -234,26 +235,37 @@ def run(body: RunIn, request: Request):
     return {"job_id": job_id, "video_id": video_id}
 
 
-def _probe(path: Path) -> tuple[str, float]:
-    """(video codec, seconds), or ("", 0) when there is no video stream."""
+PROBE_TIMEOUT_S = 60
+
+
+def _ffprobe(args: list[str]) -> str:
+    """ffprobe's answer, or "" when it fails or takes too long."""
     from core.binaries import ffprobe
 
-    probe = subprocess.run(
-        [ffprobe(), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name",
-         "-of", "csv=p=0", str(path)],
-        capture_output=True, text=True,
-    )
-    codec = probe.stdout.strip() if probe.returncode == 0 else ""
+    try:
+        r = subprocess.run([ffprobe(), "-v", "error", *args], capture_output=True, text=True,
+                           timeout=PROBE_TIMEOUT_S)
+    except (subprocess.TimeoutExpired, OSError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def _seconds(path: Path) -> float:
+    try:
+        return float(_ffprobe(["-show_entries", "format=duration", "-of", "csv=p=0", str(path)]) or 0)
+    except ValueError:
+        return 0.0
+
+
+def _probe(path: Path) -> tuple[str, float]:
+    """(video codec, seconds), or ("", 0) when there is no video stream.
+    The seconds are what the container's header says, so _import checks the
+    imported copy again."""
+    codec = _ffprobe(["-select_streams", "v:0", "-show_entries", "stream=codec_name",
+                      "-of", "csv=p=0", str(path)])
     if not codec:
         return "", 0.0
-    dur = subprocess.run(
-        [ffprobe(), "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
-        capture_output=True, text=True,
-    )
-    try:
-        return codec.splitlines()[0], float(dur.stdout.strip() or 0)
-    except ValueError:
-        return codec.splitlines()[0], 0.0
+    return codec.splitlines()[0], _seconds(path)
 
 
 def _import(raw: Path, visitor: str, title: str) -> str:
@@ -262,18 +274,25 @@ def _import(raw: Path, visitor: str, title: str) -> str:
     local_<id>. Raises HTTPException with a plain message."""
     from video.encoding import import_local_source
 
+    cap = limits.upload_max_seconds()
+    too_long = f"That video is longer than {cap // 60} minutes. Upload a shorter one."
     codec, seconds = _probe(raw)
     if not codec:
         raise HTTPException(400, "That file doesn't look like a video.")
-    if seconds > limits.upload_max_seconds() + 1:
-        raise HTTPException(
-            400, f"That video is longer than {limits.upload_max_seconds() // 60} minutes. Upload a shorter one."
-        )
+    if seconds > cap + 1:
+        raise HTTPException(400, too_long)
     vid = _new_video_id()
     dest = Path(RUNTIME.data_dir) / "downloads" / f"{vid}.mp4"
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if not import_local_source(raw, dest, codec):
+    # The header's length can lie: the copy stops just past the cap, and the
+    # copy's own length is what is checked and kept.
+    if not import_local_source(raw, dest, codec, max_seconds=cap + 2):
         raise HTTPException(400, "Couldn't convert this file. Export it as MP4 (H.264) and try again.")
+    real = _seconds(dest)
+    if real > cap + 1:
+        discard(dest)
+        raise HTTPException(400, too_long)
+    seconds = real or seconds
     d = RUNTIME.db()
     try:
         d.upsert_video(vid, title=title, duration=seconds)
@@ -302,7 +321,10 @@ async def upload(request: Request, name: str = ""):
     folder.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(folder).free < limits.min_free_bytes():
         raise HTTPException(503, BUSY)
-    if not owner.request_is_owner(request) and not limits.allow("upload_ip", visitors.client_ip(request.scope)):
+    # Looked at here, counted only once the file is in: a refused file (too
+    # long, not a video) costs no upload.
+    ip = None if owner.request_is_owner(request) else visitors.client_ip(request.scope)
+    if ip is not None and not limits.peek("upload_ip", ip):
         raise HTTPException(429, "That is all the uploads for today from this network. Try the sample.")
 
     raw = folder / f"{secrets.token_hex(8)}{suffix}"
@@ -318,6 +340,8 @@ async def upload(request: Request, name: str = ""):
             raise HTTPException(400, "The file was empty.")
         title = (Path(name).stem or "Upload")[:200]
         vid = await run_in_threadpool(_import, raw, visitor, title)
+        if ip is not None:
+            limits.hit("upload_ip", ip)
     finally:
         # The import made its own copy in downloads/, and the 24 h clean-up
         # removes the folder; a raw upload is not kept beside it.

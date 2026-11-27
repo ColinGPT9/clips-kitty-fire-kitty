@@ -391,9 +391,16 @@ def test_not_a_video_is_refused(hosted):
 
 
 def test_uploads_per_day_per_ip(hosted, monkeypatch):
+    from hosted import inputs
+
     monkeypatch.setenv("CK_LIMIT_UPLOAD_IP", "1")
-    hosted.client.put("/hosted/upload?name=a.mp4", headers=hdr(), content=b"\x00" * 16)
+    # A refused file (not a video) costs no upload.
+    r = hosted.client.put("/hosted/upload?name=a.mp4", headers=hdr(), content=b"\x00" * 16)
+    assert r.status_code == 400
+    monkeypatch.setattr(inputs, "_import", lambda raw, visitor, title: "local_aaaaaaaaaaaa")
     r = hosted.client.put("/hosted/upload?name=b.mp4", headers=hdr(B), content=b"\x00" * 16)
+    assert r.status_code == 200, r.text
+    r = hosted.client.put("/hosted/upload?name=c.mp4", headers=hdr(), content=b"\x00" * 16)
     assert r.status_code == 429
 
 
@@ -421,6 +428,22 @@ def test_a_too_long_upload_is_refused(hosted, monkeypatch):
     r = hosted.client.put("/hosted/upload?name=gaming.mp4", headers=hdr(), content=GAMING.read_bytes())
     assert r.status_code == 400
     assert "longer than" in r.json()["detail"]
+
+
+def test_an_upload_whose_header_lies_about_its_length_is_refused(hosted, monkeypatch):
+    """The container header said 5 s, the file holds more: the imported copy's
+    own length is checked, and the copy is not kept."""
+    if not GAMING.is_file():
+        pytest.skip("the 1-minute gaming test file is not on this PC")
+    from hosted import inputs
+
+    monkeypatch.setenv("CK_UPLOAD_MAX_SECONDS", "5")
+    real_probe = inputs._probe
+    monkeypatch.setattr(inputs, "_probe", lambda path: (real_probe(path)[0], 5.0))
+    r = hosted.client.put("/hosted/upload?name=gaming.mp4", headers=hdr(), content=GAMING.read_bytes())
+    assert r.status_code == 400, r.text
+    assert "longer than" in r.json()["detail"]
+    assert not any((hosted.data / "downloads").glob("*.mp4"))
 
 
 # ---- the 24 h clean-up -----------------------------------------------------------
@@ -483,3 +506,23 @@ def test_cleanup_keeps_the_public_example(hosted, monkeypatch):
         assert d.conn.execute("SELECT COUNT(*) FROM videos WHERE video_id = 'local_public00001'").fetchone()[0] == 1
     finally:
         d.close()
+
+
+# ---- the line's wait ---------------------------------------------------------------
+
+
+def test_the_wait_uses_the_demo_guess_before_any_run_has_finished(tmp_path):
+    pytest.importorskip("fastapi")
+    from core.state import StateDB
+    from hosted import session
+
+    d = StateDB(tmp_path / "state.db")
+    try:
+        d.add_job("process", json.dumps({"url": "local:a"}), video_id="local_aaaaaaaaaaaa")
+        second = d.add_job("process", json.dumps({"url": "local:b"}), video_id="local_bbbbbbbbbbbb")
+        place = session._place(d, second)
+    finally:
+        d.close()
+    assert place["position"] == 2
+    # One run ahead at the demo's guess (5 minutes), not the desktop's hour.
+    assert place["minutes"] == round(session.SECONDS_PER_RUN_GUESS / 60)

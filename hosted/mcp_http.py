@@ -257,13 +257,16 @@ def respond(raw: bytes, origin: str | None, session_id: str | None, visitor: str
 
 @router.post("/mcp")
 async def mcp_post(request: Request):
-    from hosted import context
+    from hosted import context, visitors
 
     raw = await request.body()
-    return await run_in_threadpool(
-        respond, raw, request.headers.get("origin"), request.headers.get("mcp-session-id"),
-        context.current(),
-    )
+    # The tools' loopback calls carry this address, so a run queued from
+    # AI Chat counts against the same per-IP limit as one from the page.
+    with context.use_ip(visitors.client_ip(request.scope)):
+        return await run_in_threadpool(
+            respond, raw, request.headers.get("origin"), request.headers.get("mcp-session-id"),
+            context.current(),
+        )
 
 
 @router.get("/mcp")
