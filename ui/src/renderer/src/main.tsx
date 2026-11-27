@@ -2,7 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App'
 import AppBoundary from './components/AppBoundary'
-import './theme.css'
+import './desktop.css'
 import { applyAppearance, loadAppearance } from './lib/appearance'
 import { installBrowserShim } from './lib/browserShim'
 

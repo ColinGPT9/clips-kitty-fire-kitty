@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import AssistantPanel, { PanelToggle } from '../components/AssistantPanel'
 import ClipCard from '../components/ClipCard'
-import ProcessingBar from '../components/ProcessingBar'
 import { api } from '../lib/api'
 import { panelState, setPanelMode, subscribePanel, MODE_KEY } from '../lib/assistantPanel'
 import { t } from '../lib/i18n'
@@ -12,46 +11,25 @@ import { firebaseConfigured, firebaseReady } from './firebase'
 import GeminiPanel from './GeminiPanel'
 import { engineUrl, headers, hostedFetch, mediaToken, ownerToken, setMediaToken } from './hostedFetch'
 import OwnerUnlock from './OwnerUnlock'
+import {
+  DEFAULT_MAX_MB,
+  DEFAULT_MAX_MIN,
+  isStopped,
+  jobVideoId,
+  readProgress,
+  readSession,
+  type HostedSession,
+  type RunProgress,
+  type Sample
+} from './pageState'
 import kittyHead from './brand/clips-kitty-fire-kitty-head.png'
 import kittyFull from './brand/clips-kitty-fire-kitty-full.png'
 
-// ---- the engine's /hosted/session, read defensively ---------------------------
+// ---- the engine's replies, read defensively (pageState.ts) ---------------------
 
-export interface Sample {
-  name: string
-  title: string
-  credit_text: string
-  credit_url: string
-  licence: string
-}
-
-export interface HostedSession {
-  owner: boolean
-  mediaToken: string
-  /** 1 = next. null when the visitor has nothing waiting. */
-  position: number | null
-  etaMinutes: number | null
-  samples: Sample[]
-  publicVideoIds: string[]
-  sourceUrl: string
-  maxUploadMb: number
-  maxUploadMinutes: number
-}
-
-const DEFAULT_MAX_MB = 500
-const DEFAULT_MAX_MIN = 10
 const UPSTREAM_URL = 'https://github.com/ColinGPT9/clips-studio'
 /** The free Clips Kitty desktop app's website (the clips-studio README's link). */
 const DESKTOP_URL = 'https://colingpt9.github.io/clips-studio/'
-
-function num(v: unknown): number | null {
-  const n = typeof v === 'string' ? Number(v) : v
-  return typeof n === 'number' && Number.isFinite(n) ? n : null
-}
-
-function str(v: unknown): string {
-  return typeof v === 'string' ? v : ''
-}
 
 /** A media token is `<visitor>.<exp>.<mac>`. Swap it only for another
  *  visitor or when under 30 minutes are left. */
@@ -60,37 +38,6 @@ function needsNewMediaToken(current: string, next: string): boolean {
   const [visitor, exp] = current.split('.')
   if (visitor !== next.split('.')[0]) return true
   return Number(exp || 0) * 1000 - Date.now() < 30 * 60 * 1000
-}
-
-/** The session route's fields are named in DESIGN-FORK-v2 section 4 but not
- *  spelled there, so this accepts the likely spellings and fills the rest. */
-export function readSession(raw: unknown): HostedSession {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  const queue = (r.queue && typeof r.queue === 'object' ? r.queue : {}) as Record<string, unknown>
-  const limits = (r.limits && typeof r.limits === 'object' ? r.limits : {}) as Record<string, unknown>
-  const samples = Array.isArray(r.samples) ? r.samples : []
-  return {
-    owner: r.owner === true,
-    mediaToken: str(r.media_token),
-    position: num(queue.position ?? r.queue_position ?? r.position),
-    etaMinutes: num(queue.eta_minutes ?? r.eta_minutes ?? queue.minutes),
-    samples: samples
-      .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object')
-      .map((s) => ({
-        name: str(s.name),
-        title: str(s.title),
-        credit_text: str(s.credit_text),
-        credit_url: str(s.credit_url),
-        licence: str(s.licence) || 'CC BY'
-      }))
-      .filter((s) => s.name),
-    publicVideoIds: (Array.isArray(r.public_video_ids) ? r.public_video_ids : []).filter(
-      (v): v is string => typeof v === 'string'
-    ),
-    sourceUrl: str(r.source_url) || str(r.source),
-    maxUploadMb: num(limits.upload_mb ?? limits.max_upload_mb) ?? DEFAULT_MAX_MB,
-    maxUploadMinutes: num(limits.upload_minutes ?? limits.max_upload_minutes) ?? DEFAULT_MAX_MIN
-  }
 }
 
 /** A plain message from an engine reply ({detail} from FastAPI). */
@@ -202,6 +149,11 @@ export default function HostedApp(): JSX.Element {
 
   const [run, setRun] = useState<MyRun | null>(() => loadRun())
   const [job, setJob] = useState<Job | null>(null)
+  const [progress, setProgress] = useState<RunProgress | null>(null)
+  // The run the page follows, for the session poll: a run AI Chat queued
+  // shows here too (the session names the visitor's active job).
+  const runRef = useRef<MyRun | null>(run)
+  runRef.current = run
   const [clips, setClips] = useState<Clip[]>([])
   const [selected, setSelected] = useState<number | null>(null)
 
@@ -260,6 +212,18 @@ export default function HostedApp(): JSX.Element {
       // browser would fetch every clip again every 3 s.
       if (s.mediaToken && needsNewMediaToken(mediaToken(), s.mediaToken)) setMediaToken(s.mediaToken)
       setSession(s)
+      if (s.activeJobId !== null && s.activeJobId !== runRef.current?.jobId) {
+        // Queued somewhere else (AI Chat, another tab): follow it. Its video
+        // id comes with the job (GET /jobs/{id}).
+        const next = { jobId: s.activeJobId, videoId: '' }
+        runRef.current = next
+        saveRun(next)
+        setClips([])
+        setSelected(null)
+        setJob(null)
+        setProgress(null)
+        setRun(next)
+      }
       setOwner(s.owner || !!ownerToken())
       setOffline(false)
     } catch {
@@ -299,11 +263,13 @@ export default function HostedApp(): JSX.Element {
           return
         }
         if (res.ok) {
-          const j = (await res.json()) as Job
+          const raw = (await res.json()) as unknown
+          const j = raw as Job
           if (gone) return
           setJob(j)
+          setProgress(j.status === 'running' ? readProgress(raw) : null)
           if (j.status === 'done') {
-            const list = await loadClips(run.videoId)
+            const list = await loadClips(run.videoId || jobVideoId(raw))
             if (!gone) setClips(list)
             return
           }
@@ -347,9 +313,11 @@ export default function HostedApp(): JSX.Element {
       }
       const next = { jobId: body.job_id, videoId: body.video_id }
       saveRun(next)
+      runRef.current = next
       setClips([])
       setSelected(null)
       setJob(null)
+      setProgress(null)
       setRun(next)
       void pollSession()
     } catch {
@@ -401,8 +369,10 @@ export default function HostedApp(): JSX.Element {
       }
       const body = (await res.json()) as { job_id?: number }
       const next = { jobId: typeof body.job_id === 'number' ? body.job_id : job.id, videoId: run.videoId }
+      runRef.current = next
       saveRun(next)
       setJob(null)
+      setProgress(null)
       setRun(next)
     } catch {
       setStartError(t("Couldn't reach the engine. Check your connection and try again."))
@@ -436,10 +406,12 @@ export default function HostedApp(): JSX.Element {
 
   return (
     <div className="h-screen flex bg-base text-ink">
-      <main className="flex-1 min-w-0 overflow-y-auto" id="fk-main">
+      {/* A size container: the header switches on the page column's own
+          width, which is the window minus AI Chat when the chat is open. */}
+      <main className="@container flex-1 min-w-0 overflow-y-auto" id="fk-main">
         <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 py-6 space-y-6">
           {/* 1. Header */}
-          <header className={`grid gap-5 md:items-start ${boot === 'not-set-up' ? '' : 'md:grid-cols-[1fr_minmax(280px,360px)]'}`}>
+          <header className={`grid gap-5 @3xl:items-start ${boot === 'not-set-up' ? '' : '@3xl:grid-cols-[1fr_minmax(280px,360px)]'}`}>
             <div className="flex items-start gap-4">
               <div className="relative shrink-0">
                 <div aria-hidden className="fk-glow absolute -inset-4 rounded-full" />
@@ -452,8 +424,10 @@ export default function HostedApp(): JSX.Element {
                 />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="flex items-start gap-3">
-                  <h1 className="min-w-0 text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                {/* Wraps rather than squeezing: when the title and the AI Chat
+                    button don't fit side by side, the button goes below. */}
+                <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+                  <h1 className="max-w-full break-words text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
                     {t('Clips Kitty Fire Kitty')}
                   </h1>
                   {ready && (
@@ -551,7 +525,10 @@ export default function HostedApp(): JSX.Element {
                     disabled={busy || starting || !!upload}
                     onClick={() => fileInput.current?.click()}
                   >
-                    {t('Upload a video (up to 10 minutes)')}
+                    {t('Upload a video (up to {n} minutes)').replace(
+                      '{n}',
+                      String(session?.maxUploadMinutes ?? DEFAULT_MAX_MIN)
+                    )}
                   </button>
                   <input
                     ref={fileInput}
@@ -604,14 +581,13 @@ export default function HostedApp(): JSX.Element {
                   <h2 id="fk-run" className="text-xl font-bold">
                     {t('Your run')}
                   </h2>
-                  <RunStatus job={job} session={session} onRetry={() => void retry()} />
+                  <RunStatus job={job} session={session} progress={progress} onRetry={() => void retry()} />
                   {busy && (
                     <p className="flex items-center gap-2 rounded-lg bg-accent/10 border border-accent/40 px-3 py-2 text-sm">
                       <span aria-hidden className="size-2 rounded-full bg-accent animate-pulse" />
                       {t('Keep this tab open while Gemini works on your video.')}
                     </p>
                   )}
-                  {job?.status === 'running' && <ProcessingBar />}
                   <ActivityList />
                 </section>
               )}
@@ -721,7 +697,18 @@ export default function HostedApp(): JSX.Element {
       {/* Beside the page, like the desktop app: the one AI Chat panel. At
           phone width it opens as a full-width sheet over the page. */}
       {ready && (
-        <div className={chatOpen && narrow ? 'fk-sheet' : 'contents'}>
+        <div
+          className={chatOpen && narrow ? 'fk-sheet' : 'contents'}
+          // The sheet covers the whole page, so Escape closes it and the
+          // cursor goes back to the AI Chat button. Docked beside the page,
+          // the panel stays open, as in the desktop app.
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || !(chatOpen && narrow) || e.defaultPrevented) return
+            e.preventDefault()
+            setPanelMode('closed')
+            requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-panel-toggle]')?.focus())
+          }}
+        >
           <AssistantPanel pageWhere={PAGE_WHERE} />
         </div>
       )}
@@ -734,10 +721,12 @@ export default function HostedApp(): JSX.Element {
 function RunStatus({
   job,
   session,
+  progress,
   onRetry
 }: {
   job: Job | null
   session: HostedSession | null
+  progress: RunProgress | null
   onRetry: () => void
 }): JSX.Element {
   if (!job) return <p className="text-sm text-muted">{t('Checking on your run…')}</p>
@@ -756,9 +745,12 @@ function RunStatus({
   }
   if (job.status === 'running')
     return (
-      <p className="text-sm" role="status">
-        {t('Clips Kitty Fire Kitty is working on your video. Gemini answers each question in this tab.')}
-      </p>
+      <div className="space-y-2">
+        <p className="text-sm" role="status">
+          {t('Clips Kitty Fire Kitty is working on your video. Gemini answers each question in this tab.')}
+        </p>
+        <RunBar progress={progress} />
+      </div>
     )
   if (job.status === 'done')
     return (
@@ -766,17 +758,56 @@ function RunStatus({
         {t('Done. Your Shorts are below.')}
       </p>
     )
+  const stopped = isStopped(job.status, job.error)
+  // "Stopped: the page was closed..." already says it stopped.
+  const why = stopped ? (job.error || '').trim().replace(/^stopped[:.]?\s*/i, '') : job.error
+  const whyText = why ? why.charAt(0).toUpperCase() + why.slice(1) : ''
   return (
-    <div className="space-y-2" role="alert">
+    <div className="space-y-2" role={stopped ? 'status' : 'alert'}>
       <p className="text-sm">
-        <span className="font-semibold text-error">
-          {job.status === 'cancelled' ? t('Stopped.') : t('This run failed.')}
+        <span className={`font-semibold ${stopped ? 'text-ink' : 'text-error'}`}>
+          {stopped ? t('Stopped.') : t('This run failed.')}
         </span>{' '}
-        <span className="text-muted">{job.error}</span>
+        <span className="text-muted">{whyText}</span>
       </p>
       <button className="btn-accent" onClick={onRetry}>
         {t('Retry')}
       </button>
+    </div>
+  )
+}
+
+/** The run's progress, from the engine's own stage and percent while it
+ *  runs. Before the first number arrives, a moving bar shows it is alive. */
+function RunBar({ progress }: { progress: RunProgress | null }): JSX.Element {
+  const pct = progress?.percent ?? null
+  const eta = progress?.etaSeconds ?? null
+  return (
+    <div className="space-y-1">
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+        <span className="font-medium">{progress?.label || t('Working…')}</span>
+        {pct !== null && <span className="text-muted tabular-nums">{pct}%</span>}
+        {eta !== null && eta > 0 && (
+          <span className="text-muted tabular-nums">
+            {eta < 60
+              ? t('about {n} s left').replace('{n}', String(eta))
+              : t('about {n} min left').replace('{n}', String(Math.round(eta / 60)))}
+          </span>
+        )}
+      </p>
+      <div
+        className="h-2 rounded-full bg-raised overflow-hidden"
+        role="progressbar"
+        aria-label={t('Run progress')}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct ?? undefined}
+      >
+        <div
+          className={`h-full fk-fire-bar transition-[width] duration-500 ${pct === null ? 'w-1/3 animate-pulse' : ''}`}
+          style={pct === null ? undefined : { width: `${Math.max(2, pct)}%` }}
+        />
+      </div>
     </div>
   )
 }

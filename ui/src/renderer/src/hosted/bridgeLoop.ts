@@ -7,6 +7,13 @@
  *  with no timers keeps going in a background tab. One prompt at a time; a
  *  3 s pause after a network error.
  *
+ *  While Gemini works on a prompt, the page says "still working" every 15 s
+ *  (GET /hosted/prompts/next?take=0, hosted/bridge.py). Then a tab closed in
+ *  the middle of a prompt is noticed about a minute later, not after the
+ *  whole ANSWER_S. Each pause starts after a fetch has come back, never
+ *  from inside another timer, so Chrome does not stretch it to a minute in a
+ *  background tab (its intensive throttling only slows chained timers).
+ *
  *  The activity list (ActivityList.tsx) reads the rows here: one per prompt,
  *  with its purpose, where it ran and why. */
 import { hostedFetch } from './hostedFetch'
@@ -27,6 +34,8 @@ export interface ActivityRow {
 export const MAX_ROWS = 50
 export const WAIT_S = 25
 export const RETRY_MS = 3000
+/** How often the page says "still working" while it runs a prompt. */
+export const HEARTBEAT_MS = 15000
 
 let rows: ActivityRow[] = []
 const listeners = new Set<() => void>()
@@ -58,6 +67,9 @@ export interface LoopDeps {
   fetch(path: string, init?: RequestInit): Promise<Response>
   run(p: BridgePrompt): Promise<BridgeAnswer>
   wait(ms: number): Promise<void>
+  /** The pause between "still working" calls while a prompt runs. Without
+   *  it, none are sent (most tests). */
+  beat?(ms: number): Promise<void>
   now(): number
   /** Until this says stop (tests); the page never stops. */
   running(): boolean
@@ -100,11 +112,27 @@ export async function pollOnce(deps: LoopDeps): Promise<boolean> {
   const id = encodeURIComponent(p.id)
   const post = (path: string, body: unknown): Promise<Response> =>
     deps.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  let finished = false
+  const beat = deps.beat
+  if (beat) {
+    const still = `/hosted/prompts/next?take=0&page=${PAGE_ID}`
+    void (async () => {
+      // One at once, so the engine knows this page heartbeats, then one
+      // every HEARTBEAT_MS until the prompt is answered or failed.
+      while (!finished) {
+        await deps.fetch(still).catch(() => undefined)
+        if (finished) break
+        await beat(HEARTBEAT_MS)
+      }
+    })()
+  }
   try {
     const answer = await deps.run(p)
+    finished = true
     setRow({ ...row, source: answer.source, reason: answer.reason, ms: answer.ms, state: 'done' })
     await post(`/hosted/prompts/${id}/answer`, answer).catch(() => undefined)
   } catch (e) {
+    finished = true
     setRow({ ...row, state: 'failed', ms: Math.round(deps.now() - row.at) })
     await post(`/hosted/prompts/${id}/fail`, { message: message(e) }).catch(() => undefined)
   }
@@ -142,6 +170,7 @@ export function startBridgeLoop(): void {
       fetch: hostedFetch,
       run: runPrompt,
       wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+      beat: (ms) => new Promise((r) => setTimeout(r, ms)),
       now: () => Date.now(),
       running: () => true
     })

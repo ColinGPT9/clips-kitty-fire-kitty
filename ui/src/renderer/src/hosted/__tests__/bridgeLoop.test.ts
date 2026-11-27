@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import {
   activityState,
+  HEARTBEAT_MS,
   PAGE_ID,
   pollOnce,
   resetActivity,
@@ -124,6 +125,54 @@ test('the list keeps the newest rows first', async () => {
   const e = engine([Response.json(PROMPT), Response.json({ ...PROMPT, id: 'p_2', purpose: 'Writing titles' })])
   await runLoop(deps(e.fetch, async () => ANSWER, 2))
   assert.deepEqual(activityState().map((r) => r.id), ['p_2', 'p_7f3a'])
+})
+
+/** Lets every promise that can settle, settle. */
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
+
+test('while Gemini works, the page says "still working" every 15 s, and stops when it answers', async () => {
+  resetActivity()
+  const e = engine([Response.json(PROMPT)])
+  let answer: (a: BridgeAnswer) => void = () => undefined
+  const d = deps(e.fetch, () => new Promise<BridgeAnswer>((r) => (answer = r)))
+  const pauses: number[] = []
+  const wake: (() => void)[] = []
+  d.beat = (ms) => {
+    pauses.push(ms)
+    return new Promise<void>((r) => wake.push(r))
+  }
+  const still = `/hosted/prompts/next?take=0&page=${PAGE_ID}`
+  const beats = (): number => e.asked.filter((p) => p === still).length
+  const done = pollOnce(d)
+  await settle()
+  assert.equal(beats(), 1, 'one at once')
+  wake.shift()!()
+  await settle()
+  assert.equal(beats(), 2, 'one more after the pause')
+  answer(ANSWER)
+  assert.equal(await done, true)
+  wake.shift()?.()
+  await settle()
+  assert.equal(beats(), 2, 'none after the answer')
+  assert.ok(pauses.length >= 1 && pauses.every((ms) => ms === HEARTBEAT_MS))
+  assert.deepEqual(e.sent, [{ path: '/hosted/prompts/p_7f3a/answer', body: ANSWER }])
+})
+
+test('a failed prompt stops the "still working" calls too', async () => {
+  resetActivity()
+  const e = engine([Response.json(PROMPT)])
+  let fail: (e: Error) => void = () => undefined
+  const d = deps(e.fetch, () => new Promise<BridgeAnswer>((_, j) => (fail = j)))
+  const wake: (() => void)[] = []
+  d.beat = () => new Promise<void>((r) => wake.push(r))
+  const done = pollOnce(d)
+  await settle()
+  fail(new Error('no'))
+  await done
+  wake.shift()?.()
+  await settle()
+  assert.equal(e.asked.filter((p) => p.includes('take=0')).length, 1)
+  assert.equal(activityState()[0].state, 'failed')
 })
 
 void run()

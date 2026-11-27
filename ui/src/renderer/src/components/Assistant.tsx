@@ -14,6 +14,7 @@ import {
 } from '../lib/assistantChat'
 import { t } from '../lib/i18n'
 import { CHECKING, isChecking, pullPercent } from '../lib/modelPull'
+import { planPlatforms, planTime } from '../lib/planText'
 import { useEvents } from '../lib/useEvents'
 import AssistantModelPicker from './AssistantModelPicker'
 import { seedOptions } from './queue/AddVideos'
@@ -444,7 +445,9 @@ export default function Assistant({
               // His picks (2026-11-26): what it can do that people miss,
               // HyperFrames animations and posting Shorts. Three, so they
               // stay one or two short rows in the panel.
-              t('Clip this stream: '),
+              // The web version takes no links: its first example uses the
+              // sample video instead.
+              hostedChat ? t('Make Shorts from the sample about the bank robbery') : t('Clip this stream: '),
               t('Add a HyperFrames animation to my clip'),
               t('Publish my best Shorts, 5 a day')
             ].map((example) => (
@@ -489,7 +492,7 @@ export default function Assistant({
         <div className="mt-2 border border-accent/40 rounded-lg p-2 space-y-1 min-h-0 overflow-y-auto">
           <p className="text-xs font-medium">
             {schedule
-              ? `${plan.length} ${t('clips ready to post to')} ${schedule.platforms.join(', ')}${
+              ? `${plan.length} ${t('clips ready to post to')} ${planPlatforms(schedule.platforms)}${
                   schedule.per_day
                     ? `, ${schedule.per_day} ${t('a day')}`
                     : schedule.every_hours
@@ -505,7 +508,7 @@ export default function Assistant({
           )}
           {plan.slice(0, 6).map((item) => (
             <p key={item.clip_id} className="text-[11px] text-muted">
-              {item.title.slice(0, 48)} · {item.publish_at || t('as soon as it uploads')}
+              {item.title.slice(0, 48)} · {item.publish_at ? planTime(item.publish_at) : t('as soon as it uploads')}
             </p>
           ))}
           {planNote && <p className="text-[11px] text-warn">{planNote}</p>}

@@ -1,0 +1,6 @@
+/* The desktop app's stylesheet: theme.css, without the hosted web page's
+ * files. hosted/ is Clips Kitty Fire Kitty's page (its own entry,
+ * main.hosted.tsx, imports theme.css directly), so its class names stay out
+ * of the desktop build. */
+@import './theme.css';
+@source not './hosted';

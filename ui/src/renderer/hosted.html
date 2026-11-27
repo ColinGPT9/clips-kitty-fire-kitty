@@ -39,7 +39,7 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
+        "@type": ["SoftwareApplication", "Product"],
         "name": "Clips Kitty Fire Kitty",
         "alternateName": "Clips Kitty on the web",
         "description": "Clips Kitty Fire Kitty turns a long video into Shorts with Gemini, on your own computer when it can. It is the web version of Clips Kitty, the free, open-source app that turns long videos into Shorts.",
@@ -56,9 +56,15 @@
           "name": "Clips Kitty",
           "url": "https://colingpt9.github.io/clips-studio/",
           "operatingSystem": "Windows",
-          "codeRepository": "https://github.com/ColinGPT9/clips-studio"
+          "sameAs": "https://github.com/ColinGPT9/clips-studio"
         },
-        "codeRepository": "https://github.com/ColinGPT9/clips-kitty-fire-kitty",
+        "publisher": { "@type": "Organization", "name": "Clips Kitty", "url": "https://colingpt9.github.io/clips-studio/" },
+        "subjectOf": {
+          "@type": "SoftwareSourceCode",
+          "name": "Clips Kitty Fire Kitty source code",
+          "codeRepository": "https://github.com/ColinGPT9/clips-kitty-fire-kitty",
+          "license": "https://www.gnu.org/licenses/agpl-3.0.html"
+        },
         "keywords": "Clips Kitty, Clips Kitty Fire Kitty, long video to Shorts, AI clips, Gemini, hybrid AI"
       }
     </script>

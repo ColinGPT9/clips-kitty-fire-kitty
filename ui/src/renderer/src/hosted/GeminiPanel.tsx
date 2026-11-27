@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { t } from '../lib/i18n'
-import { countsState, deviceStatus, downloadDeviceModel, subscribeCounts } from './hybrid'
+import { countsState, deviceStatus, downloadDeviceModel, languageModel, subscribeCounts } from './hybrid'
 
-type Status = 'checking' | 'available' | 'downloadable' | 'downloading' | 'unavailable'
+type Status = 'checking' | 'available' | 'downloadable' | 'downloading' | 'unavailable' | 'unsupported'
+
+/** The browser has no Prompt API at all (Firefox, Safari, an older Chrome):
+ *  nothing is known about this computer, so the panel says so instead of
+ *  blaming its disk or graphics card. The dev fake has its own answers. */
+function browserLacksNano(): boolean {
+  if (import.meta.env.DEV && import.meta.env.VITE_FAKE_AI === '1') return false
+  return languageModel() === null
+}
 
 const CHROME_AI_DOC = 'https://developer.chrome.com/docs/ai/get-started'
 
@@ -12,7 +20,8 @@ const CHROME_AI_DOC = 'https://developer.chrome.com/docs/ai/get-started'
  *  - downloadable: a button that downloads it (Chrome needs a click to start
  *    the download), then a bar;
  *  - downloading: the bar;
- *  - unavailable: why, and that the cloud does the work instead.
+ *  - unavailable: why, and that the cloud does the work instead;
+ *  - unsupported: this browser has no Gemini Nano at all (not Chrome).
  *  Under it, how many answers came from the device and from the cloud.
  *  Nothing waits for the download: until Nano is ready, prompts go to the
  *  cloud on their own. */
@@ -24,6 +33,10 @@ export default function GeminiPanel(): JSX.Element {
 
   const check = useCallback(async (): Promise<void> => {
     try {
+      if (browserLacksNano()) {
+        setStatus('unsupported')
+        return
+      }
       setStatus(await deviceStatus())
     } catch {
       setStatus('unavailable')
@@ -126,6 +139,22 @@ export default function GeminiPanel(): JSX.Element {
         <p className="text-sm text-muted" role="status">
           {t(
             "This computer can't run Gemini Nano (Chrome needs 22 GB of free disk space and a graphics card with more than 4 GB of memory, or 16 GB of RAM). Clips Kitty Fire Kitty uses Gemini in the cloud instead."
+          )}{' '}
+          <a
+            className="text-accent underline-offset-2 hover:underline"
+            href={CHROME_AI_DOC}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("Chrome's requirements")}
+          </a>
+        </p>
+      )}
+
+      {status === 'unsupported' && (
+        <p className="text-sm text-muted" role="status">
+          {t(
+            "This browser doesn't offer Gemini Nano. A recent Chrome on a computer does. Gemini in the cloud does the work meanwhile."
           )}{' '}
           <a
             className="text-accent underline-offset-2 hover:underline"

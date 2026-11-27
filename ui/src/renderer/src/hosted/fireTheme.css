@@ -24,6 +24,12 @@ body {
   background-color: var(--color-base);
 }
 
+/* Example text in the boxes: the full muted colour (about 8.6:1 on the
+ * raised colour). theme.css's muted at 60% would be about 4.0:1 here. */
+.input::placeholder {
+  color: var(--color-muted);
+}
+
 /* A soft ember glow behind the header art. */
 .fk-glow {
   background: radial-gradient(
