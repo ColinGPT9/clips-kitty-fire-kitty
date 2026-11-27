@@ -76,11 +76,25 @@ def _request(method: str, path: str, body: dict | None = None, timeout: float = 
         api_base() + path,
         method=method,
         data=json.dumps(body).encode("utf-8") if body is not None else None,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", **_hosted_headers()},
     )
     with urllib.request.urlopen(req, timeout=timeout) as response:
         raw = response.read()
     return json.loads(raw) if raw else {}
+
+
+def _hosted_headers() -> dict:
+    """Clips Kitty Fire Kitty (CLIPS_KITTY_HOSTED=1) only: a tool called from the page's
+    AI Chat tells the engine whose call it is, with the per-boot secret that
+    proves it came from this process. Only ever sent to this PC."""
+    loopback = urllib.parse.urlsplit(api_base()).hostname in ("127.0.0.1", "localhost")
+    if os.environ.get("CLIPS_KITTY_HOSTED") != "1" or not loopback:
+        return {}
+    import importlib  # by name, so the desktop build never bundles hosted/
+
+    context = importlib.import_module("hosted.context")
+    visitor = context.current()
+    return {"X-CK-Internal": context.INTERNAL_SECRET, "X-CK-Visitor": visitor} if visitor else {}
 
 
 # ---- the tools ---------------------------------------------------------------

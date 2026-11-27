@@ -25,6 +25,13 @@ def create_backend(llm_config: dict) -> LLMBackend:
             num_ctx=llm_config.get("num_ctx", 8192),
         )
 
+    if provider == "browser":
+        # Clips Kitty Fire Kitty, the hosted web version: the visitor's page runs Gemini.
+        # By name, so the desktop build's PyInstaller analysis leaves it out.
+        import importlib
+
+        return importlib.import_module("llm.browser_bridge").BrowserBackend(model=model or "gemini")
+
     from llm.signin import catalog as signin
 
     if signin.is_signin(provider):

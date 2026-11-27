@@ -16,6 +16,7 @@ so a request to OpenRouter carries the app's attribution headers
 """
 
 import json
+import os
 import subprocess
 import traceback
 from pathlib import Path
@@ -52,6 +53,12 @@ BOX_NUM_CTX = 16384
 
 def llm_for(config: dict, chosen: str | None):
     """A backend from the app's own provider system, for one request."""
+    if os.environ.get("CLIPS_KITTY_HOSTED") == "1":
+        # Clips Kitty Fire Kitty: always Gemini in this visitor's page, over the bridge.
+        # By name, so the desktop build's PyInstaller analysis leaves it out.
+        import importlib
+
+        return importlib.import_module("llm.browser_bridge").BrowserBackend()
     from llm.registry import create_backend
     from video.hyperframes import HyperFramesError
 
