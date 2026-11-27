@@ -300,19 +300,14 @@ def test_hosted_render_runs_as_ckrender(monkeypatch, tmp_path):
     out = tmp_path / "animations" / "anim.mov"
     hf.run_cli(["render", "--format", "mov", "-o", str(out)], cwd=tmp_path, root=root, timeout=1800)
     cmd = seen["cmd"]
-    assert cmd[:3] == ["sudo", "-n", "systemd-run"]
-    assert "--uid=ckrender" in cmd and "--gid=ckrender" in cmd
-    props = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-p"]
-    assert "RuntimeMaxSec=120" in props and "ReadOnlyPaths=/" in props and "ProtectHome=yes" in props
-    rw = next(p for p in props if p.startswith("ReadWritePaths="))
-    assert str(tmp_path) in rw and str(out.parent) in rw
-    hidden = next(p for p in props if p.startswith("InaccessiblePaths="))
-    assert "/var/lib/clips-kitty-fire-kitty/secrets" in hidden and "/var/lib/clips-kitty-fire-kitty/hosted" in hidden
-    envs = [cmd[i + 1] for i, a in enumerate(cmd) if a == "-E"]
-    assert "HYPERFRAMES_AGENT=1" in envs and not any(e.startswith("SOMETHING_ELSE") for e in envs)
-    # Their CLI itself comes last, unchanged.
-    node_at = cmd.index("/usr/bin/node")
-    assert cmd[node_at:] == ["/usr/bin/node", str(hf.cli_script(root)), "render", "--format", "mov", "-o", str(out)]
+    # Only the root-owned wrapper, which sudoers allows and which picks the
+    # program, the user and the sandbox itself (deploy/clips-kitty-fire-kitty-render.sh).
+    assert cmd[:3] == ["sudo", "-n", hf.DEFAULT_RENDER_WRAPPER]
+    assert cmd[3:5] == [hf.os.path.abspath(str(tmp_path)), "--"]
+    assert cmd[5:] == ["render", "--format", "mov", "-o", str(out)]
+    monkeypatch.setenv("CK_RENDER_WRAPPER", "/opt/other-wrapper")
+    hf.run_cli(["render"], cwd=tmp_path, root=root, timeout=1800)
+    assert seen["cmd"][:3] == ["sudo", "-n", "/opt/other-wrapper"]
     assert seen["timeout"] == 120
 
 

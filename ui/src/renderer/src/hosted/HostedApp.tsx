@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import AssistantPanel, { PANEL_ID } from '../components/AssistantPanel'
+import AssistantPanel, { PanelToggle } from '../components/AssistantPanel'
 import ClipCard from '../components/ClipCard'
 import ProcessingBar from '../components/ProcessingBar'
-import { Chat } from '../components/icons'
 import { api } from '../lib/api'
-import { panelState, setPanelMode, subscribePanel, togglePanel, MODE_KEY } from '../lib/assistantPanel'
+import { panelState, setPanelMode, subscribePanel, MODE_KEY } from '../lib/assistantPanel'
 import { t } from '../lib/i18n'
 import type { Clip, Job } from '../lib/types'
 import ActivityList from './ActivityList'
@@ -447,18 +446,8 @@ export default function HostedApp(): JSX.Element {
                     {t('Clips Kitty Fire Kitty')}
                   </h1>
                   {ready && (
-                    <button
-                      onClick={togglePanel}
-                      aria-pressed={chatOpen}
-                      aria-controls={PANEL_ID}
-                      title={t('AI Chat (Ctrl+Alt+I)')}
-                      className={`ml-auto shrink-0 whitespace-nowrap inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                        chatOpen ? 'bg-accent/15 text-accent' : 'bg-raised text-ink hover:bg-raised/70'
-                      }`}
-                    >
-                      <Chat size={16} />
-                      {t('AI Chat')}
-                    </button>
+                    /* The same AI Chat toggle as every page of the desktop app. */
+                    <PanelToggle className="ml-auto !h-9 !px-3 !text-sm whitespace-nowrap" />
                   )}
                 </div>
                 <p className="mt-2 text-base sm:text-lg text-muted">

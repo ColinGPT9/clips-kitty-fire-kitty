@@ -175,8 +175,7 @@ def _ebusy(result) -> bool:
 # ---- Clips Kitty Fire Kitty, the hosted web demo (CLIPS_KITTY_HOSTED=1 only) ----
 
 HOSTED_TIMEOUT_S = 120
-# Their CLI's own settings, all it needs; nothing else reaches the render user.
-_HOSTED_ENV = ("HYPERFRAMES_", "PRODUCER_", "DO_NOT_TRACK", "PATH", "LANG", "LC_ALL")
+DEFAULT_RENDER_WRAPPER = "/usr/local/sbin/clips-kitty-fire-kitty-render"
 
 
 def render_user() -> str:
@@ -191,40 +190,19 @@ def hosted_command(cmd: list[str], cwd: Path, root: Path | None, timeout: float)
     """The command and timeout for one CLI run on the hosted server.
 
     A visitor's written animation is untrusted HTML in headless Chrome, so on
-    Linux it runs as the render user (CK_RENDER_USER, default ckrender) in a
-    transient systemd unit that can write only its project folder and the
-    animations folder, and cannot see the data folder's secrets, the
-    database or anyone's uploads. The engine starts it with `sudo -n
-    systemd-run` (deploy/ sets up the sudoers rule). Elsewhere (a local test
-    on Windows) only the 120 s limit applies. CK_RENDER_USER= (empty) turns
-    the prefix off."""
+    Linux it runs as the render user through one root-owned wrapper
+    (CK_RENDER_WRAPPER, installed by deploy/setup-lightsail.sh, the only
+    command sudoers lets the engine run). The wrapper picks the program, the
+    user and the sandbox itself; the engine passes only the project folder
+    (under TMPDIR) and their CLI's arguments. Elsewhere (a local test on
+    Windows) only the 120 s limit applies. CK_RENDER_USER= (empty) turns
+    the wrapper off."""
     timeout = min(float(timeout), HOSTED_TIMEOUT_S)
-    user = render_user()
-    if not user:
+    if not render_user():
         return cmd, timeout
-    cwd = os.path.abspath(str(cwd))
-    try:
-        os.chmod(cwd, 0o777)  # made by the engine (mkdtemp is 0700); the render user writes here
-    except OSError:
-        pass
-    writable = [cwd]
-    if "-o" in cmd[:-1]:
-        writable.append(os.path.dirname(os.path.abspath(cmd[cmd.index("-o") + 1])))
-    data = os.environ.get("CLIPS_STUDIO_DATA_DIR", "").strip()
-    hidden = [f"-{data}/{name}" for name in ("secrets", "hosted", "state.db")] if data else []
-    run_env = {k: v for k, v in env(root).items() if k.startswith(_HOSTED_ENV)}
-    run_env.update({"HOME": cwd, "TMPDIR": cwd})
-    prefix = [
-        "sudo", "-n", "systemd-run", "--quiet", "--pipe", "--wait", "--collect",
-        f"--uid={user}", f"--gid={user}", f"--working-directory={cwd}",
-        "-p", f"RuntimeMaxSec={int(timeout)}", "-p", "UMask=0000",
-        "-p", "ProtectHome=yes", "-p", "ReadOnlyPaths=/", "-p", "NoNewPrivileges=yes",
-        "-p", "ReadWritePaths=" + " ".join([*writable, "-/dev/shm"]),
-        *(["-p", "InaccessiblePaths=" + " ".join(hidden)] if hidden else []),
-    ]
-    for name, value in sorted(run_env.items()):
-        prefix += ["-E", f"{name}={value}"]
-    return [*prefix, *cmd], timeout
+    wrapper = os.environ.get("CK_RENDER_WRAPPER", "").strip() or DEFAULT_RENDER_WRAPPER
+    # cmd is [node, their CLI script, *args]: the wrapper runs its own copy.
+    return ["sudo", "-n", wrapper, os.path.abspath(str(cwd)), "--", *cmd[2:]], timeout
 
 
 def run_cli(args: list[str], cwd: Path, root: Path | None = None, timeout: float = 600):

@@ -36,6 +36,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from core.paths import discard
 from hosted import RUNTIME, limits, owner, visitors
 
 router = APIRouter()
@@ -320,5 +321,5 @@ async def upload(request: Request, name: str = ""):
     finally:
         # The import made its own copy in downloads/, and the 24 h clean-up
         # removes the folder; a raw upload is not kept beside it.
-        raw.unlink(missing_ok=True)
+        discard(raw)
     return {"video_id": vid, "title": title}

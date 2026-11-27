@@ -12,7 +12,7 @@
 # deploy/setup-lightsail.sh copies it to the data dir; the unit passes it with --config.
 
 # ==============================================================
-#   QUICK SETUP — edit these lines, ignore everything below
+#   QUICK SETUP: edit these lines, ignore everything below
 # ==============================================================
 
 model: browser/gemini  # Clips Kitty Fire Kitty: every prompt goes to the visitor's page (Gemini through Firebase AI Logic)
@@ -21,7 +21,7 @@ channel: ""            # your channel, e.g. "@YourHandle"
 content_language: auto # language of the streams you clip: auto = detect per
                        # video (fine for most). Force a code (es / pt / hi /
                        # id / en ...) if bilingual streams get transcribed in
-                       # the wrong language — captions burn in this language.
+                       # the wrong language, captions burn in this language.
 
 auto_upload: false     # true = post Shorts to YouTube automatically
                        # (needs one-time setup: README "Enable uploads")
@@ -32,11 +32,11 @@ auto_upload: false     # true = post Shorts to YouTube automatically
 privacy: public        # public / unlisted / private for posted Shorts.
                        # NOTE: until your API project passes YouTube's free
                        # audit, YouTube locks API uploads to private whatever
-                       # this says — permanently, and it cannot be undone in
+                       # this says, permanently, and it cannot be undone in
                        # Studio. See README "Posting publicly".
 
 # ==============================================================
-#   Advanced settings — defaults are fine for most people
+#   Advanced settings: defaults are fine for most people
 # ==============================================================
 
 # Extra channels beyond the one above (handles, URLs, or IDs),
@@ -49,7 +49,7 @@ llm:
   # Translation (multilingual publishing) can use a DIFFERENT local model
   # than clipping. Clipping models are picked for judgement; translation
   # wants multilingual strength, where the Qwen line is markedly better than
-  # gemma — qwen3:8b, or qwen3:14b if it fits. Both are Apache-2.0, which
+  # gemma, qwen3:8b, or qwen3:14b if it fits. Both are Apache-2.0, which
   # matters if you earn from the clips. qwen2.5:7b remains a smaller option.
   # Empty = use the main model above. Install it from the Models page;
   # nothing is downloaded until you ask.
@@ -76,10 +76,10 @@ transcription:
 clips:
   min_score: 55         # discard candidates scored below this (0-100).
                         # Higher = fewer, better clips. Kept generous on
-                        # purpose: creators pick what to post — a ~2h stream
+                        # purpose: creators pick what to post, a ~2h stream
                         # should yield ~50 clips to choose from.
   max_clips_per_video: 0  # 0 = automatic: keep every clip that passes min_score
-  min_duration: 10      # seconds — clips land on sentence boundaries, so real
+  min_duration: 10      # seconds, clips land on sentence boundaries, so real
   max_duration: 60      # lengths vary naturally across this 10-60s range
                         # (turn on the 60s+ toggle for TikTok-length clips)
   vertical: true        # true 9:16 1080x1920 with YOLOv8 subject tracking
@@ -159,7 +159,7 @@ upload:
 
 feedback:
   # Where the in-app Feedback Hub sends reports (a Cloudflare Worker that
-  # files them as GitHub Issues — users need no account; see
+  # files them as GitHub Issues, users need no account; see
   # feedback-relay/README.md to deploy). Empty = reports save to a file.
   relay_url: "https://clips-studio-feedback.clipsstudio.workers.dev"
 
