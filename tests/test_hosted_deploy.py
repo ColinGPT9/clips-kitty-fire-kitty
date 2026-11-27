@@ -21,6 +21,7 @@ SETUP = (DEPLOY / "setup-lightsail.sh").read_text(encoding="utf-8")
 WRAPPER = (DEPLOY / "clips-kitty-fire-kitty-render.sh").read_text(encoding="utf-8")
 UNIT = (DEPLOY / "clips-kitty-fire-kitty.service.template").read_text(encoding="utf-8")
 EXAMPLE = (DEPLOY / "public-example.sh").read_text(encoding="utf-8")
+SAMPLE = (DEPLOY / "make-sample.sh").read_text(encoding="utf-8")
 RUNBOOK = (ROOT / "docs" / "HOSTED-SETUP.md").read_text(encoding="utf-8")
 
 
@@ -134,6 +135,62 @@ def test_public_example_has_a_runbook_step():
     assert "CK_PUBLIC_VIDEO_IDS=%s" in EXAMPLE
 
 
+def _sample_script() -> str:
+    return re.search(r"<<'PY'[^\n]*\n(.*?)\nPY\n", SAMPLE, re.S).group(1)
+
+
+def _videos_db(path, with_duration=True):
+    c = sqlite3.connect(path)
+    extra = ", duration REAL DEFAULT 0" if with_duration else ""
+    c.execute("CREATE TABLE videos (video_id TEXT PRIMARY KEY, title TEXT" + extra + ")")
+    if with_duration:
+        c.execute("INSERT INTO videos VALUES ('local_abc123def456', 'gta6_sample', 540.04)")
+    else:
+        c.execute("INSERT INTO videos VALUES ('local_abc123def456', 'gta6_sample')")
+    c.commit()
+    c.close()
+
+
+def test_make_sample_writes_a_samples_file_the_engine_reads(tmp_path):
+    db = tmp_path / "state.db"
+    _videos_db(db)
+    script = tmp_path / "sample.py"
+    script.write_text(_sample_script(), encoding="utf-8")
+    out = tmp_path / "samples.json"
+    credit = 'Video by "Someone" \u00e9t\u00e9, CC BY'
+    subprocess.run([sys.executable, str(script), str(db), "local_abc123def456", str(out), "gta6",
+                    "GTA 6 sample", credit, "https://www.youtube.com/watch?v=x"],
+                   capture_output=True, text=True, check=True)
+    entry = json.loads(out.read_text(encoding="utf-8"))["samples"][0]
+    # The fields hosted/inputs.py reads, and a name its SAMPLE_NAME_RE accepts.
+    assert re.match(r"^[a-z0-9][a-z0-9_-]{0,40}$", entry["name"])
+    assert entry["file"] == "samples/gta6.mp4"
+    assert entry["transcript"] == "samples/gta6.transcript.json"
+    assert entry["seconds"] == 540.0
+    assert entry["credit_text"] == credit and entry["licence"] == "CC BY"
+
+
+def test_make_sample_refuses_a_video_the_engine_does_not_know(tmp_path):
+    db = tmp_path / "state.db"
+    _videos_db(db, with_duration=False)
+    script = tmp_path / "sample.py"
+    script.write_text(_sample_script(), encoding="utf-8")
+    out = tmp_path / "samples.json"
+    r = subprocess.run([sys.executable, str(script), str(db), "local_000000000000", str(out), "gta6",
+                        "GTA 6 sample", "Video by someone, CC BY", "https://example.com"],
+                       capture_output=True, text=True)
+    assert r.returncode != 0 and not out.exists()
+
+
+def test_make_sample_keeps_the_credit_off_the_repo_and_has_a_runbook_step():
+    assert "sudo bash deploy/make-sample.sh" in RUNBOOK
+    assert RUNBOOK.index("deploy/make-sample.sh") < RUNBOOK.index("sudo bash deploy/public-example.sh <video-id>")
+    # The credit comes in as an argument on the server; the script names no creator.
+    assert "youtube.com" not in SAMPLE
+    assert 'credit_text="$2"' in SAMPLE and 'credit_url="$3"' in SAMPLE
+    assert 'install -o "$ENGINE_USER" -g "$ENGINE_USER" -m 0600' in SAMPLE
+
+
 # ---- the owner's runbook ------------------------------------------------------
 
 
@@ -152,7 +209,7 @@ def test_teardown_removes_the_debug_token_and_the_key():
 
 
 @pytest.mark.parametrize("name", ["setup-lightsail.sh", "clips-kitty-fire-kitty-render.sh",
-                                  "owner-setup.sh", "public-example.sh"])
+                                  "owner-setup.sh", "public-example.sh", "make-sample.sh"])
 def test_scripts_parse(name):
     bash = shutil.which("bash")
     if not bash or "system32" in bash.lower():  # WSL's bash can't read Windows paths

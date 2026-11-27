@@ -98,15 +98,19 @@ When a builder asks for it.
 3. Then **App Check** > **APIs** tab > **Firebase AI Logic** > **Enforce**. If it already says Enforced, leave it.
 4. The order matters: if enforcement is on before the debug token is added, the agents' tests are refused.
 
-### 10. Choose the finished example (5 minutes)
-When the agent says the sample is on the server. Without this, the page's **Open the finished example** button stays off.
-1. On the page, click **Use the sample** and wait until its clips show (a few minutes).
-2. Within a day of that run (a run is deleted after 24 hours unless it is the example), in the SSH window type:
+### 10. The sample and the finished example (about 15 minutes, mostly waiting)
+After step 7, once the page is online. Without this, **Use the GTA 6 sample** answers that the sample is not on the server yet, and the finished example stays hidden.
+1. On the page, click **Owner** at the bottom and type your passphrase.
+2. Click **Upload a video** and pick the sample file the agent made (a 9-minute GTA 6 cut under CC BY). Keep the tab open until its clips show.
+3. In the SSH window, type:
    `sudo bash deploy/public-example.sh`
    It lists the finished videos, newest first. The first column is the video id.
-3. Type the same line with the sample's id after it, for example:
-   `sudo bash deploy/public-example.sh local_abc123def456`
-4. It restarts the engine, which stops any run in progress, so do it before judges visit.
+4. Make that video the sample. The agent gives you this line with the credit filled in:
+   `sudo bash deploy/make-sample.sh <video-id> "<credit text>" "<credit link>"`
+   The credit names the video's creator, as CC BY asks, so it stays on the server and never goes in the repo. The run's transcript comes along, so a visitor's sample run skips speech-to-text.
+5. Make the same video the finished example:
+   `sudo bash deploy/public-example.sh <video-id>`
+   This restarts the engine, which stops any run in progress, so do it before judges visit. A run is deleted after 24 hours unless it is the example, so do steps 3 to 5 the same day as the upload.
 
 ## How the page goes online (the agent does this, on your go)
 On your PC, after step 8 and with `ui/.env.hosted.local` filled in:
