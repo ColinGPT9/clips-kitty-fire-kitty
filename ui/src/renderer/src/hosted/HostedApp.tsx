@@ -1,0 +1,848 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import AssistantPanel, { PANEL_ID } from '../components/AssistantPanel'
+import ClipCard from '../components/ClipCard'
+import ProcessingBar from '../components/ProcessingBar'
+import { Chat } from '../components/icons'
+import { api } from '../lib/api'
+import { panelState, setPanelMode, subscribePanel, togglePanel, MODE_KEY } from '../lib/assistantPanel'
+import { t } from '../lib/i18n'
+import type { Clip, Job } from '../lib/types'
+import ActivityList from './ActivityList'
+import { startBridgeLoop } from './bridgeLoop'
+import { firebaseConfigured, firebaseReady } from './firebase'
+import GeminiPanel from './GeminiPanel'
+import { engineUrl, headers, hostedFetch, mediaToken, ownerToken, setMediaToken } from './hostedFetch'
+import OwnerUnlock from './OwnerUnlock'
+import kittyHead from './brand/clips-kitty-fire-kitty-head.png'
+import kittyFull from './brand/clips-kitty-fire-kitty-full.png'
+
+// ---- the engine's /hosted/session, read defensively ---------------------------
+
+export interface Sample {
+  name: string
+  title: string
+  credit_text: string
+  credit_url: string
+  licence: string
+}
+
+export interface HostedSession {
+  owner: boolean
+  mediaToken: string
+  /** 1 = next. null when the visitor has nothing waiting. */
+  position: number | null
+  etaMinutes: number | null
+  samples: Sample[]
+  publicVideoIds: string[]
+  sourceUrl: string
+  maxUploadMb: number
+  maxUploadMinutes: number
+}
+
+const DEFAULT_MAX_MB = 500
+const DEFAULT_MAX_MIN = 10
+const UPSTREAM_URL = 'https://github.com/ColinGPT9/clips-studio'
+/** The free Clips Kitty desktop app's website (the clips-studio README's link). */
+const DESKTOP_URL = 'https://colingpt9.github.io/clips-studio/'
+
+function num(v: unknown): number | null {
+  const n = typeof v === 'string' ? Number(v) : v
+  return typeof n === 'number' && Number.isFinite(n) ? n : null
+}
+
+function str(v: unknown): string {
+  return typeof v === 'string' ? v : ''
+}
+
+/** The session route's fields are named in DESIGN-FORK-v2 section 4 but not
+ *  spelled there, so this accepts the likely spellings and fills the rest. */
+export function readSession(raw: unknown): HostedSession {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const queue = (r.queue && typeof r.queue === 'object' ? r.queue : {}) as Record<string, unknown>
+  const limits = (r.limits && typeof r.limits === 'object' ? r.limits : {}) as Record<string, unknown>
+  const samples = Array.isArray(r.samples) ? r.samples : []
+  return {
+    owner: r.owner === true,
+    mediaToken: str(r.media_token),
+    position: num(queue.position ?? r.queue_position ?? r.position),
+    etaMinutes: num(queue.eta_minutes ?? r.eta_minutes ?? queue.minutes),
+    samples: samples
+      .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object')
+      .map((s) => ({
+        name: str(s.name),
+        title: str(s.title),
+        credit_text: str(s.credit_text),
+        credit_url: str(s.credit_url),
+        licence: str(s.licence) || 'CC BY'
+      }))
+      .filter((s) => s.name),
+    publicVideoIds: (Array.isArray(r.public_video_ids) ? r.public_video_ids : []).filter(
+      (v): v is string => typeof v === 'string'
+    ),
+    sourceUrl: str(r.source_url) || str(r.source),
+    maxUploadMb: num(limits.upload_mb ?? limits.max_upload_mb) ?? DEFAULT_MAX_MB,
+    maxUploadMinutes: num(limits.upload_minutes ?? limits.max_upload_minutes) ?? DEFAULT_MAX_MIN
+  }
+}
+
+/** A plain message from an engine reply ({detail} from FastAPI). */
+async function problem(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = (await res.json()) as { detail?: unknown }
+    if (typeof body.detail === 'string' && body.detail) return body.detail
+  } catch {
+    /* not JSON */
+  }
+  return fallback
+}
+
+// ---- the visitor's own run, remembered across reloads ------------------------
+
+interface MyRun {
+  jobId: number
+  videoId: string
+}
+const RUN_KEY = 'clipsKittyFireKitty.run'
+
+function loadRun(): MyRun | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(RUN_KEY) || 'null') as MyRun | null
+    return v && typeof v.jobId === 'number' && typeof v.videoId === 'string' ? v : null
+  } catch {
+    return null
+  }
+}
+function saveRun(run: MyRun | null): void {
+  try {
+    if (run) localStorage.setItem(RUN_KEY, JSON.stringify(run))
+    else localStorage.removeItem(RUN_KEY)
+  } catch {
+    /* forgets on reload, still works */
+  }
+}
+
+/** The video's length in minutes, read by the browser, or null when it can't
+ *  tell (some MKV files). The engine checks again either way. */
+function videoMinutes(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file)
+    const v = document.createElement('video')
+    const done = (m: number | null): void => {
+      URL.revokeObjectURL(url)
+      resolve(m)
+    }
+    v.preload = 'metadata'
+    v.onloadedmetadata = () => done(Number.isFinite(v.duration) ? v.duration / 60 : null)
+    v.onerror = () => done(null)
+    setTimeout(() => done(null), 8000)
+    v.src = url
+  })
+}
+
+/** PUT the raw file, with upload progress (fetch has none). */
+async function uploadFile(file: File, onProgress: (p: number) => void): Promise<string> {
+  const h = await headers()
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', `${engineUrl()}/hosted/upload?name=${encodeURIComponent(file.name)}`)
+    for (const [k, v] of Object.entries(h)) xhr.setRequestHeader(k, v)
+    xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total)
+    }
+    xhr.onload = () => {
+      let body: { video_id?: string; detail?: string } = {}
+      try {
+        body = JSON.parse(xhr.responseText || '{}')
+      } catch {
+        /* not JSON */
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && body.video_id) resolve(body.video_id)
+      else reject(new Error(body.detail || t('The upload did not go through. Try again.')))
+    }
+    xhr.onerror = () => reject(new Error(t("Couldn't reach the engine. Check your connection and try again.")))
+    xhr.send(file)
+  })
+}
+
+function downloadUrl(clipId: number): string {
+  const u = api.mediaUrl(clipId)
+  return `${u}${u.includes('?') ? '&' : '?'}download=1`
+}
+
+const ACTIVE = new Set<Job['status']>(['queued', 'running'])
+
+// ---- the page -------------------------------------------------------------------
+
+type Boot = 'starting' | 'ready' | 'not-set-up' | 'failed'
+
+const PAGE_WHERE =
+  'the Clips Kitty Fire Kitty web page: Make Shorts (the sample or an upload), the run, the clips, and the finished example'
+
+export default function HostedApp(): JSX.Element {
+  const [boot, setBoot] = useState<Boot>(() => (firebaseConfigured() ? 'starting' : 'not-set-up'))
+  const [bootError, setBootError] = useState('')
+  const [session, setSession] = useState<HostedSession | null>(null)
+  const [offline, setOffline] = useState(false)
+  const [owner, setOwner] = useState(() => !!ownerToken())
+
+  const [focus, setFocus] = useState('')
+  const [upload, setUpload] = useState<{ name: string; progress: number } | null>(null)
+  const [startError, setStartError] = useState('')
+  const [starting, setStarting] = useState(false)
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  const [run, setRun] = useState<MyRun | null>(() => loadRun())
+  const [job, setJob] = useState<Job | null>(null)
+  const [clips, setClips] = useState<Clip[]>([])
+  const [selected, setSelected] = useState<number | null>(null)
+
+  const [example, setExample] = useState<{ videoId: string; clips: Clip[] } | null>(null)
+  const [exampleBusy, setExampleBusy] = useState(false)
+  const [exampleError, setExampleError] = useState('')
+
+  const panelMode = useSyncExternalStore(subscribePanel, panelState).mode
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 768)
+
+  // ---- start: Firebase and App Check, then the bridge loop -------------------
+  useEffect(() => {
+    if (boot !== 'starting') return
+    let gone = false
+    // The dev fake (hosted/fakeAi.ts) runs without Firebase. DEV is false in
+    // build:hosted, so this check drops out of the real page.
+    const fake = import.meta.env.DEV && import.meta.env.VITE_FAKE_AI === '1'
+    ;(fake ? Promise.resolve() : firebaseReady())
+      .then(() => {
+        if (gone) return
+        startBridgeLoop()
+        setBoot('ready')
+      })
+      .catch((e: unknown) => {
+        if (gone) return
+        const message = e instanceof Error ? e.message : String(e)
+        setBootError(message)
+        setBoot(/not set up/i.test(message) ? 'not-set-up' : 'failed')
+      })
+    return () => {
+      gone = true
+    }
+  }, [boot])
+
+  // Phone width: the chat starts closed the first time, so the page shows.
+  useEffect(() => {
+    const onResize = (): void => setNarrow(window.innerWidth < 768)
+    window.addEventListener('resize', onResize)
+    let remembered = false
+    try {
+      remembered = localStorage.getItem(MODE_KEY) !== null
+    } catch {
+      /* blocked storage */
+    }
+    if (!remembered && window.innerWidth < 768) setPanelMode('closed')
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  // ---- the session, every 3 s: queue position, media token, samples ----------
+  const pollSession = useCallback(async (): Promise<void> => {
+    try {
+      const res = await hostedFetch('/hosted/session')
+      if (!res.ok) throw new Error(String(res.status))
+      const s = readSession(await res.json())
+      if (s.mediaToken && s.mediaToken !== mediaToken()) setMediaToken(s.mediaToken)
+      setSession(s)
+      setOwner(s.owner || !!ownerToken())
+      setOffline(false)
+    } catch {
+      setOffline(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (boot !== 'ready') return
+    void pollSession()
+    const id = setInterval(() => void pollSession(), 3000)
+    return () => clearInterval(id)
+  }, [boot, pollSession])
+
+  // ---- the visitor's job, every 3 s while it runs ----------------------------
+  const loadClips = useCallback(async (videoId: string): Promise<Clip[]> => {
+    const res = await hostedFetch(`/videos/${encodeURIComponent(videoId)}/clips`)
+    if (!res.ok) return []
+    const list = (await res.json()) as Clip[]
+    return Array.isArray(list) ? list : []
+  }, [])
+
+  useEffect(() => {
+    if (boot !== 'ready' || !run) return
+    let gone = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tick = async (): Promise<void> => {
+      try {
+        const res = await hostedFetch(`/jobs/${run.jobId}`)
+        if (res.status === 404) {
+          // Deleted after 24 h, or another visitor id: forget it.
+          if (!gone) {
+            setRun(null)
+            saveRun(null)
+            setJob(null)
+          }
+          return
+        }
+        if (res.ok) {
+          const j = (await res.json()) as Job
+          if (gone) return
+          setJob(j)
+          if (j.status === 'done') {
+            const list = await loadClips(run.videoId)
+            if (!gone) setClips(list)
+            return
+          }
+          if (!ACTIVE.has(j.status)) return
+        }
+      } catch {
+        /* the session poll shows the engine is away */
+      }
+      if (!gone) timer = setTimeout(() => void tick(), 3000)
+    }
+    void tick()
+    return () => {
+      gone = true
+      if (timer) clearTimeout(timer)
+    }
+  }, [boot, run, loadClips])
+
+  const busy = !!job && ACTIVE.has(job.status)
+
+  // ---- start a run ------------------------------------------------------------
+  const startRun = async (source: string): Promise<void> => {
+    setStartError('')
+    setStarting(true)
+    try {
+      const options: Record<string, string> = {}
+      const words = focus.trim()
+      if (words) options.focus = words.slice(0, 300)
+      const res = await hostedFetch('/hosted/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source, options })
+      })
+      if (!res.ok) {
+        setStartError(await problem(res, t("Couldn't start the run. Try again in a moment.")))
+        return
+      }
+      const body = (await res.json()) as { job_id?: number; video_id?: string }
+      if (typeof body.job_id !== 'number' || !body.video_id) {
+        setStartError(t("Couldn't start the run. Try again in a moment."))
+        return
+      }
+      const next = { jobId: body.job_id, videoId: body.video_id }
+      saveRun(next)
+      setClips([])
+      setSelected(null)
+      setJob(null)
+      setRun(next)
+      void pollSession()
+    } catch {
+      setStartError(t("Couldn't reach the engine. Check your connection and try again."))
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  const runSample = (sample: Sample): void => void startRun(`sample:${sample.name}`)
+
+  const pickFile = async (file: File | undefined): Promise<void> => {
+    if (!file) return
+    setStartError('')
+    const maxMb = session?.maxUploadMb ?? DEFAULT_MAX_MB
+    const maxMin = session?.maxUploadMinutes ?? DEFAULT_MAX_MIN
+    if (file.size > maxMb * 1024 * 1024) {
+      setStartError(t('That file is too big. The web demo takes videos up to {mb} MB.').replace('{mb}', String(maxMb)))
+      return
+    }
+    const minutes = await videoMinutes(file)
+    if (minutes !== null && minutes > maxMin + 0.05) {
+      setStartError(
+        t('That video is {n} minutes long. The web demo takes videos up to {max} minutes.')
+          .replace('{n}', String(Math.ceil(minutes)))
+          .replace('{max}', String(maxMin))
+      )
+      return
+    }
+    setUpload({ name: file.name, progress: 0 })
+    try {
+      const videoId = await uploadFile(file, (p) => setUpload({ name: file.name, progress: p }))
+      setUpload(null)
+      await startRun(`upload:${videoId}`)
+    } catch (e) {
+      setUpload(null)
+      setStartError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const retry = async (): Promise<void> => {
+    if (!job || !run) return
+    setStartError('')
+    try {
+      const res = await hostedFetch(`/jobs/${job.id}/retry`, { method: 'POST' })
+      if (!res.ok) {
+        setStartError(await problem(res, t("Couldn't retry. Try again in a moment.")))
+        return
+      }
+      const body = (await res.json()) as { job_id?: number }
+      const next = { jobId: typeof body.job_id === 'number' ? body.job_id : job.id, videoId: run.videoId }
+      saveRun(next)
+      setJob(null)
+      setRun(next)
+    } catch {
+      setStartError(t("Couldn't reach the engine. Check your connection and try again."))
+    }
+  }
+
+  const openExample = async (): Promise<void> => {
+    const id = session?.publicVideoIds[0]
+    if (!id) return
+    setExampleError('')
+    setExampleBusy(true)
+    try {
+      const list = await loadClips(id)
+      if (!list.length) setExampleError(t('The finished example is not ready yet. Try again later.'))
+      setExample({ videoId: id, clips: list })
+      requestAnimationFrame(() =>
+        document.getElementById('fk-example')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      )
+    } catch {
+      setExampleError(t("Couldn't reach the engine. Check your connection and try again."))
+    } finally {
+      setExampleBusy(false)
+    }
+  }
+
+  const sample = session?.samples[0] ?? null
+  const ready = boot === 'ready'
+  const sourceUrl =
+    session?.sourceUrl || (import.meta.env.VITE_SOURCE_URL as string | undefined) || 'https://github.com/ColinGPT9/clips-kitty-fire-kitty'
+  const chatOpen = panelMode === 'open'
+
+  return (
+    <div className="h-screen flex bg-base text-ink">
+      <main className="flex-1 min-w-0 overflow-y-auto" id="fk-main">
+        <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 py-6 space-y-6">
+          {/* 1. Header */}
+          <header className={`grid gap-5 md:items-start ${boot === 'not-set-up' ? '' : 'md:grid-cols-[1fr_minmax(280px,360px)]'}`}>
+            <div className="flex items-start gap-4">
+              <div className="relative shrink-0">
+                <div aria-hidden className="fk-glow absolute -inset-4 rounded-full" />
+                <img
+                  src={kittyHead}
+                  alt={t('The fire kitty, the little red and orange fire cat of Clips Kitty Fire Kitty')}
+                  width={80}
+                  height={80}
+                  className="relative size-16 sm:size-20"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-start gap-3">
+                  <h1 className="min-w-0 text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight">
+                    {t('Clips Kitty Fire Kitty')}
+                  </h1>
+                  {ready && (
+                    <button
+                      onClick={togglePanel}
+                      aria-pressed={chatOpen}
+                      aria-controls={PANEL_ID}
+                      title={t('AI Chat (Ctrl+Alt+I)')}
+                      className={`ml-auto shrink-0 whitespace-nowrap inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                        chatOpen ? 'bg-accent/15 text-accent' : 'bg-raised text-ink hover:bg-raised/70'
+                      }`}
+                    >
+                      <Chat size={16} />
+                      {t('AI Chat')}
+                    </button>
+                  )}
+                </div>
+                <p className="mt-2 text-base sm:text-lg text-muted">
+                  {t('Clips Kitty Fire Kitty turns a long video into Shorts with Gemini, on your own computer when it can.')}
+                </p>
+                <p className="mt-1 text-sm text-muted/90">
+                  {t('Built on Clips Kitty, the free open-source desktop app. No install, no account.')}{' '}
+                  <a
+                    className="text-accent font-medium underline underline-offset-2 hover:text-accent-strong"
+                    href={DESKTOP_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t('Get the free Clips Kitty desktop app')}
+                  </a>
+                </p>
+              </div>
+            </div>
+            {boot !== 'not-set-up' && <GeminiPanel />}
+          </header>
+
+          {boot === 'not-set-up' && (
+            <section className="card space-y-2" role="status">
+              <h2 className="text-lg font-semibold">{t('This page is not set up yet')}</h2>
+              <p className="text-sm text-muted">
+                {t(
+                  "Clips Kitty Fire Kitty needs its Firebase settings before it can make Shorts. The owner hasn't added them to this copy yet. Check back soon, or open the source code below."
+                )}
+              </p>
+            </section>
+          )}
+          {boot === 'starting' && (
+            <p className="text-sm text-muted" role="status">
+              {t('Starting Clips Kitty Fire Kitty…')}
+            </p>
+          )}
+          {boot === 'failed' && (
+            <section className="card space-y-2" role="alert">
+              <h2 className="text-lg font-semibold">{t("Clips Kitty Fire Kitty couldn't start")}</h2>
+              <p className="text-sm text-muted">{bootError}</p>
+              <button className="btn-ghost" onClick={() => location.reload()}>
+                {t('Reload the page')}
+              </button>
+            </section>
+          )}
+          {ready && offline && (
+            <p className="rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn" role="status">
+              {t("Can't reach the Clips Kitty Fire Kitty engine right now. Trying again…")}
+            </p>
+          )}
+
+          {ready && (
+            <>
+              {/* 2. Make Shorts */}
+              <section aria-labelledby="fk-make" className="card space-y-4">
+                <div>
+                  <h2 id="fk-make" className="text-xl font-bold">
+                    {t('Make Shorts')}
+                  </h2>
+                  <p className="text-sm text-muted">
+                    {t('Pick the sample or upload your own video. Your videos and clips are only yours, and are deleted after 24 hours.')}
+                  </p>
+                </div>
+                <div>
+                  <label htmlFor="fk-focus" className="block text-sm font-medium mb-1">
+                    {t('What should the clips be about?')}{' '}
+                    <span className="font-normal text-muted">{t('(optional)')}</span>
+                  </label>
+                  <input
+                    id="fk-focus"
+                    className="input"
+                    maxLength={300}
+                    placeholder={t('For example: the funniest moments, or the bank robbery')}
+                    value={focus}
+                    onChange={(e) => setFocus(e.target.value)}
+                    disabled={busy || starting || !!upload}
+                  />
+                </div>
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <button
+                    className="btn-accent"
+                    disabled={!sample || busy || starting || !!upload}
+                    onClick={() => sample && runSample(sample)}
+                    title={sample?.title || undefined}
+                  >
+                    {t('Use the GTA 6 sample')}
+                  </button>
+                  <button
+                    className="btn-ghost"
+                    disabled={busy || starting || !!upload}
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    {t('Upload a video (up to 10 minutes)')}
+                  </button>
+                  <input
+                    ref={fileInput}
+                    type="file"
+                    accept="video/mp4,video/quicktime,video/webm,video/x-matroska,.mp4,.mov,.webm,.mkv"
+                    className="hidden"
+                    tabIndex={-1}
+                    aria-hidden
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      e.target.value = ''
+                      void pickFile(f)
+                    }}
+                  />
+                </div>
+                {session && !sample && (
+                  <p className="text-xs text-muted">{t('The sample is not on the server yet. Uploading works.')}</p>
+                )}
+                {busy && (
+                  <p className="text-xs text-muted">{t('One video at a time. Your current run is below.')}</p>
+                )}
+                {upload && (
+                  <div className="space-y-1" role="status">
+                    <p className="text-sm">
+                      {t('Uploading')} <span className="font-medium">{upload.name}</span>…{' '}
+                      <span className="text-muted tabular-nums">{Math.round(upload.progress * 100)}%</span>
+                    </p>
+                    <div
+                      className="h-2 rounded-full bg-raised overflow-hidden"
+                      role="progressbar"
+                      aria-label={t('Upload')}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.round(upload.progress * 100)}
+                    >
+                      <div className="h-full fk-fire-bar" style={{ width: `${Math.round(upload.progress * 100)}%` }} />
+                    </div>
+                  </div>
+                )}
+                {startError && (
+                  <p className="text-sm text-error" role="alert">
+                    {startError}
+                  </p>
+                )}
+              </section>
+
+              {/* 3. The run */}
+              {(run || job) && (
+                <section aria-labelledby="fk-run" className="card space-y-4">
+                  <h2 id="fk-run" className="text-xl font-bold">
+                    {t('Your run')}
+                  </h2>
+                  <RunStatus job={job} session={session} onRetry={() => void retry()} />
+                  {busy && (
+                    <p className="flex items-center gap-2 rounded-lg bg-accent/10 border border-accent/40 px-3 py-2 text-sm">
+                      <span aria-hidden className="size-2 rounded-full bg-accent animate-pulse" />
+                      {t('Keep this tab open while Gemini works on your video.')}
+                    </p>
+                  )}
+                  {job?.status === 'running' && <ProcessingBar />}
+                  <ActivityList />
+                </section>
+              )}
+
+              {/* 4. The clips */}
+              {clips.length > 0 && (
+                <ClipGrid
+                  id="fk-clips"
+                  title={t('Your Shorts')}
+                  clips={clips}
+                  selected={selected}
+                  onSelect={setSelected}
+                />
+              )}
+              {job?.status === 'done' && clips.length === 0 && (
+                <p className="card text-sm text-muted">
+                  {t('The run finished without clips. Try a different video, or other words in the box above.')}
+                </p>
+              )}
+
+              {/* 5. The finished example */}
+              <section aria-labelledby="fk-example-title" className="card space-y-3" id="fk-example">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <div className="flex-1">
+                    <h2 id="fk-example-title" className="text-xl font-bold">
+                      {t('The finished example')}
+                    </h2>
+                    <p className="text-sm text-muted">
+                      {t('Shorts that Clips Kitty Fire Kitty already made from the GTA 6 sample. Open them right away, no waiting.')}
+                    </p>
+                  </div>
+                  <button
+                    className="btn-ghost"
+                    disabled={!session?.publicVideoIds.length || exampleBusy}
+                    onClick={() => void openExample()}
+                  >
+                    {exampleBusy ? t('Opening…') : t('Open the finished example')}
+                  </button>
+                </div>
+                {exampleError && <p className="text-sm text-muted">{exampleError}</p>}
+                {example && example.clips.length > 0 && (
+                  <ClipGrid
+                    id="fk-example-clips"
+                    clips={example.clips}
+                    selected={selected}
+                    onSelect={setSelected}
+                  />
+                )}
+              </section>
+            </>
+          )}
+
+          {/* 6. Footer */}
+          <footer className="border-t border-raised/60 pt-5 pb-8 text-xs text-muted">
+            <div className="flex flex-col md:flex-row gap-4 md:items-end">
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <img src={kittyFull} alt="" aria-hidden width={56} height={56} className="size-14 shrink-0" />
+                <div className="space-y-1 min-w-0">
+                  {sample?.credit_text && (
+                    <p>
+                      {t('Sample video:')}{' '}
+                      {sample.credit_url ? (
+                        <a
+                          className="text-accent underline-offset-2 hover:underline"
+                          href={sample.credit_url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {sample.credit_text}
+                        </a>
+                      ) : (
+                        sample.credit_text
+                      )}{' '}
+                      ({sample.licence})
+                    </p>
+                  )}
+                  <p>
+                    {t('Built for #BuildHybridAI.')} {t('Uses Gemini through Firebase AI Logic.')}{' '}
+                    <a
+                      className="text-accent underline-offset-2 hover:underline"
+                      href={UPSTREAM_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {t('Built on Clips Kitty')}
+                    </a>
+                  </p>
+                </div>
+              </div>
+              <nav aria-label={t('Links')} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <a
+                  className="text-accent underline-offset-2 hover:underline"
+                  href={sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t('Source code (AGPL-3.0)')}
+                </a>
+                {ready && <OwnerUnlock onChange={setOwner} />}
+              </nav>
+            </div>
+            {owner && <p className="sr-only">{t('Owner mode on')}</p>}
+          </footer>
+        </div>
+      </main>
+
+      {/* Beside the page, like the desktop app: the one AI Chat panel. At
+          phone width it opens as a full-width sheet over the page. */}
+      {ready && (
+        <div className={chatOpen && narrow ? 'fk-sheet' : 'contents'}>
+          <AssistantPanel pageWhere={PAGE_WHERE} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---- pieces -----------------------------------------------------------------------
+
+function RunStatus({
+  job,
+  session,
+  onRetry
+}: {
+  job: Job | null
+  session: HostedSession | null
+  onRetry: () => void
+}): JSX.Element {
+  if (!job) return <p className="text-sm text-muted">{t('Checking on your run…')}</p>
+  if (job.status === 'queued') {
+    const n = session?.position
+    return (
+      <p className="text-sm" role="status">
+        {n && n > 1
+          ? (session?.etaMinutes
+              ? t('You are number {n} in line, about {m} minutes.').replace('{m}', String(Math.max(1, Math.round(session.etaMinutes))))
+              : t('You are number {n} in line.')
+            ).replace('{n}', String(n))
+          : t('You are next in line. Starting soon…')}
+      </p>
+    )
+  }
+  if (job.status === 'running')
+    return (
+      <p className="text-sm" role="status">
+        {t('Clips Kitty Fire Kitty is working on your video. Gemini answers each question in this tab.')}
+      </p>
+    )
+  if (job.status === 'done')
+    return (
+      <p className="text-sm text-success" role="status">
+        {t('Done. Your Shorts are below.')}
+      </p>
+    )
+  return (
+    <div className="space-y-2" role="alert">
+      <p className="text-sm">
+        <span className="font-semibold text-error">
+          {job.status === 'cancelled' ? t('Stopped.') : t('This run failed.')}
+        </span>{' '}
+        <span className="text-muted">{job.error}</span>
+      </p>
+      <button className="btn-accent" onClick={onRetry}>
+        {t('Retry')}
+      </button>
+    </div>
+  )
+}
+
+function ClipGrid({
+  id,
+  title,
+  clips,
+  selected,
+  onSelect
+}: {
+  id: string
+  title?: string
+  clips: Clip[]
+  selected: number | null
+  onSelect: (id: number | null) => void
+}): JSX.Element {
+  const open = clips.find((c) => c.id === selected) ?? null
+  return (
+    <section aria-labelledby={title ? `${id}-title` : undefined} className={title ? 'card space-y-4' : 'space-y-4'} id={id}>
+      {title && (
+        <h2 id={`${id}-title`} className="text-xl font-bold">
+          {title}
+        </h2>
+      )}
+      {open && (
+        <div className="flex flex-col sm:flex-row gap-4 rounded-xl bg-raised/50 p-3">
+          <video
+            key={open.id}
+            src={api.mediaUrl(open.id)}
+            controls
+            autoPlay
+            playsInline
+            className="w-full sm:w-64 aspect-[9/16] rounded-lg bg-base object-contain"
+          />
+          <div className="flex-1 min-w-0 space-y-2">
+            <p className="font-semibold">{open.title || open.hook || t('Untitled clip')}</p>
+            {open.description && <p className="text-sm text-muted">{open.description}</p>}
+            {open.hashtags?.length > 0 && (
+              <p className="text-sm text-accent break-words">{open.hashtags.map((h) => (h.startsWith('#') ? h : `#${h}`)).join(' ')}</p>
+            )}
+            <div className="flex flex-wrap gap-2 pt-1">
+              <a className="btn-accent" href={downloadUrl(open.id)} download>
+                {t('Download')}
+              </a>
+              <button className="btn-ghost" onClick={() => onSelect(null)}>
+                {t('Close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+        {clips.map((clip) => (
+          <li key={clip.id} className="flex flex-col gap-1.5">
+            <ClipCard clip={clip} selected={clip.id === selected} onClick={() => onSelect(clip.id)} />
+            <a
+              className="mt-auto block text-center text-xs text-accent underline-offset-2 hover:underline py-1"
+              href={downloadUrl(clip.id)}
+              download
+            >
+              {t('Download')}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

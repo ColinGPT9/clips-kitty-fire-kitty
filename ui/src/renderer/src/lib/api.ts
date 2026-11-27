@@ -1,4 +1,5 @@
 import type { WoopAccount } from './woopTargets'
+import { engineUrl, headers as hostedHeaders, mediaToken } from '../hosted/hostedFetch'
 
 /** Whether the Ask Clips Kitty box can run, on which model, and if not why. */
 export interface AgentStatus {
@@ -90,7 +91,12 @@ import type {
 import type { Capabilities, FanOut, PlatformRow, UploadPostStatus } from './uploadpost'
 import type { RemoteRenderState } from './remoteRender'
 
-export const API_BASE = 'http://127.0.0.1:8765'
+// Clips Kitty Fire Kitty (the hosted build, VITE_HOSTED='1'): the engine on its server,
+// App Check and visitor headers on every request, and a media token on clip
+// links (a <video> can't send headers). Dead code in the desktop build.
+const HOSTED = import.meta.env.VITE_HOSTED === '1'
+
+export const API_BASE = HOSTED ? engineUrl() : 'http://127.0.0.1:8765'
 
 /** What the Gaming / Reaction layout editor shows frames of. */
 export type LayoutSource = { clipId: number } | { url?: string; path?: string }
@@ -107,7 +113,7 @@ function layoutQuery(source: { url?: string; path?: string }): string {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: HOSTED ? { 'Content-Type': 'application/json', ...(await hostedHeaders()) } : { 'Content-Type': 'application/json' },
     ...init
   })
   if (!res.ok) {
@@ -404,7 +410,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ clip_ids: clipIds, folder })
     }),
-  mediaUrl: (clipId: number) => `${API_BASE}/media/${clipId}`,
+  mediaUrl: (clipId: number) =>
+    HOSTED ? `${API_BASE}/media/${clipId}?t=${encodeURIComponent(mediaToken())}` : `${API_BASE}/media/${clipId}`,
   clipWords: (clipId: number) => request<{ words: Word[] }>(`/clips/${clipId}/words`),
   previewClip: (
     clipId: number,

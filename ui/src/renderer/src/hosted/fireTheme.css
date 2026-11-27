@@ -1,0 +1,57 @@
+/* Clips Kitty Fire Kitty's colours, for the hosted page only.
+ *
+ * Imported by main.hosted.tsx after theme.css, never by the desktop app. It
+ * overrides the same tokens theme.css defines in its @theme block (Tailwind
+ * v4 utilities read them as CSS variables, so bg-accent, text-muted and the
+ * rest turn to fire here). Success, warn and error stay as they are.
+ *
+ * Contrast (WCAG AA, 4.5:1 for text): ink on base is about 18:1, muted on
+ * surface about 9:1, accent on surface about 7:1, base text on an accent
+ * button about 7:1.
+ */
+:root {
+  --color-base: #170d09;
+  --color-surface: #22130d;
+  --color-raised: #331c12;
+  --color-accent: #ff7a1a;
+  --color-accent-strong: #ff5a1f;
+  --color-ink: #fff3e8;
+  --color-muted: #d9b8a3;
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--color-base);
+}
+
+/* A soft ember glow behind the header art. */
+.fk-glow {
+  background: radial-gradient(
+    closest-side,
+    rgb(255 122 26 / 0.28),
+    rgb(255 90 31 / 0.08) 60%,
+    transparent
+  );
+}
+
+/* The run's progress bar fills with fire. */
+.fk-fire-bar {
+  background: linear-gradient(90deg, #ff5a1f, #ff7a1a 60%, #ffb347);
+}
+
+/* Phone width: the AI Chat panel opens as a full-width sheet over the page,
+ * instead of squeezing the page beside it. The panel sets its width inline,
+ * so the sheet's width wins with !important. */
+@media (max-width: 767px) {
+  .fk-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+  }
+  .fk-sheet > aside {
+    width: 100% !important;
+    height: 100%;
+    border-left: 0;
+  }
+}

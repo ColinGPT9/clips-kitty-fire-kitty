@@ -1,0 +1,479 @@
+[
+  {
+    "name": "woopsocial_status",
+    "title": "Is WoopSocial publishing ready",
+    "description": "Whether Clips Kitty can post to social platforms through the person's WoopSocial account. Check this before offering to schedule anything.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "schedule_clips_plan",
+    "title": "Plan a posting schedule",
+    "description": "Work out what posting a set of clips would do: which clips, which platforms, and the exact time each one would go out. Creates nothing and posts nothing. Give video_id to take every rendered clip from a video, or clip_ids for specific ones. Spacing: per_day for a daily budget (\"5 a day\" is per_day 5, the default when no spacing is given, because WoopSocial allows about 5 YouTube posts a day), or every_hours for a flat gap (24 is one a day). Always show the result and get a clear yes — the person confirms in the app.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "video_id": {
+          "type": "string",
+          "description": "Take every rendered clip from this video."
+        },
+        "clip_ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Defaults to youtube. e.g. ['youtube', 'tiktok']."
+        },
+        "per_day": {
+          "type": "integer",
+          "description": "Posts a day, queued behind what is already scheduled. Defaults to 5 when no spacing is given."
+        },
+        "gap_hours": {
+          "type": "number",
+          "description": "Hours between a day's posts. Defaults to 1."
+        },
+        "every_hours": {
+          "type": "number",
+          "description": "A flat gap instead of a daily budget. 1 is hourly, 24 is daily."
+        },
+        "start_at": {
+          "type": "string",
+          "description": "RFC 3339 WITH offset. Defaults to now."
+        },
+        "hashtags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Added to every clip in the run. The # is optional."
+        }
+      }
+    }
+  },
+  {
+    "name": "publish_status",
+    "title": "How an upload is going",
+    "description": "Where a clip's upload has got to, or the recent uploads when no clip is named.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clip_id": {
+          "type": "integer"
+        }
+      }
+    }
+  },
+  {
+    "name": "queue_video",
+    "title": "Clip a video or stream",
+    "description": "Hand Clips Kitty a YouTube, Twitch or Kick link and it finds the moments worth posting, crops them to vertical and captions them, all on this computer. Returns a job id; processing a long stream takes a while.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "YouTube, Twitch or Kick link"
+        },
+        "force": {
+          "type": "boolean",
+          "description": "Process again even if this video was done before"
+        },
+        "min_score": {
+          "type": "integer",
+          "description": "Quality bar, 0-100"
+        },
+        "max_clips": {
+          "type": "integer",
+          "description": "Cap clips from this video"
+        },
+        "focus": {
+          "type": "string",
+          "description": "What the person wants the clips to be about or to include, in their own words: a topic they talk about, a moment that happened, a time range (\"1:35-1:55\", \"near the end\"), or a style (funny moments, laughing, hype, reactions). Pass their sentence as written, keeping words like \"make sure\" and \"at least two\": those make it a must-have. It adds weight to those moments and never removes others, so \"avoid X\" is not something it can do."
+        },
+        "sport": {
+          "type": "object",
+          "description": "The video is a match or a game: its moments (soccer: goals, saves, cards; basketball: dunks, threes, blocks, game winners, and the crowd, bench and courtside reactions) are found from the crowd, the commentary and the scoreboard, one clip per moment with its build-up and reaction, framed to follow the play. Not with gaming or podcast.",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The sport: soccer or basketball"
+            },
+            "highlights": {
+              "type": "string",
+              "description": "Which moments become clips. Soccer: best (default), goals, goals_celebrations, saves, chances, attacking, cards, penalties, or custom (with request). Basketball: best (default), plays_reactions (the plays with the reactions after them), scoring, dunks, threes, blocks, steals, assists, clutch, fan_reactions, celebrity_reactions, crowd_reactions, bench_reactions (any reactions choice can take a request: \"fans reacting to the dunks\" is fan_reactions with request \"the dunks\"), or custom (with request)"
+            },
+            "period": {
+              "type": "string",
+              "description": "Soccer only: full (default), first_half, second_half or extra_time. Basketball always clips the whole game"
+            },
+            "teams": {
+              "type": "string",
+              "description": "Teams or players to favour, as the person named them (\"Lakers\", \"Curry\"; never guess or complete a name)"
+            },
+            "request": {
+              "type": "string",
+              "description": "With highlights=custom or a basketball reactions choice: the moments wanted, in the person's words"
+            },
+            "events": {
+              "type": "string",
+              "description": "The match's events exactly as the person typed them, one per line, each a time and what happened (\"18:16 Goal Player A\", \"45+2' yellow card\", \"09:22 Kick off\"): each becomes a clip. Only what they wrote; never invent or complete any"
+            },
+            "screen": {
+              "type": "string",
+              "enum": [
+                "safe",
+                "full"
+              ],
+              "description": "Basketball only, the Crop: safe (default) keeps the game between the apps' top bar and the caption at the bottom, with a blurred band above and below; full fills the whole phone screen. Only full when the person asks for full screen"
+            },
+            "reels": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "recap",
+                  "teams",
+                  "players"
+                ]
+              },
+              "description": "Story reels joined from the match's clips, only when the person asks for them: recap (every goal, card and save in one video), teams (a video per team), players (a video per player named in two moments or more)"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        },
+        "pipeline": {
+          "type": "object",
+          "description": "An installed, enabled SDK pipeline. For a Gaming detector also set gaming=true. Use its actual id, never guess.",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "settings": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "gaming_layout": {
+          "type": "object",
+          "description": "The existing Gaming layout and webcam/game boxes, validated by the engine. Omit to use Gaming's automatic layout detector. Set only from the user's chosen layout."
+        },
+        "podcast": {
+          "type": "boolean",
+          "description": "Multi-camera podcast footage: framing cuts per shot"
+        },
+        "vertical_live": {
+          "type": "boolean",
+          "description": "The video is a livestream that was already vertical (9:16) when streamed: keep its own layout, no face tracking or reframing. Refused if the video is not 9:16. Not with podcast or longform."
+        },
+        "gaming": {
+          "type": "boolean",
+          "description": "A game stream: the streamer's webcam in one half and the game in the other, or the game filling the screen when there is no webcam. The streamer is whoever speaks in sync with the audio, never the biggest face. Not with vertical_live, podcast or longform."
+        },
+        "long_clips": {
+          "type": "boolean",
+          "description": "61-180s vertical clips instead of 10-60s. Still 9:16 for TikTok and Shorts. For a wide 16:9 video use longform."
+        },
+        "captions": {
+          "type": "boolean",
+          "description": "Burn captions into the clips. On unless set to false."
+        },
+        "hashtags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Hashtags every clip from this video must carry, in its title line and description. Use when they name a tag they want on all of them; do not set metadata clip by clip afterwards instead."
+        },
+        "publish_when_done": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Platforms to publish every clip to as soon as processing finishes, e.g. [\"youtube\"]. Use this when they ask you to process a video AND publish it: the clips do not exist yet while you are replying, so there is nothing to publish until the job completes."
+        },
+        "watermark": {
+          "type": "string",
+          "description": "Name of a saved branding profile to put on every clip. Names are matched loosely; a wrong one lists the real ones."
+        },
+        "longform": {
+          "type": "string",
+          "enum": [
+            "short_clips",
+            "clips_140",
+            "highlights",
+            "edited_stream"
+          ],
+          "description": "Make horizontal 1920x1080 video instead of vertical clips. short_clips = up to 60s. clips_140 = up to 140s, for X. highlights = one best-of video, 8-20 min. edited_stream = the whole stream with the downtime removed. Leave unset for normal vertical clips."
+        },
+        "caption_style": {
+          "type": "object",
+          "description": "How the burned-in captions look. Set only what was asked for; anything left out keeps the saved setting.",
+          "properties": {
+            "font": {
+              "type": "string",
+              "enum": [
+                "Arial",
+                "Arial Black",
+                "Impact",
+                "Verdana",
+                "Tahoma",
+                "Trebuchet MS",
+                "Segoe UI",
+                "Georgia",
+                "Comic Sans MS",
+                "Courier New"
+              ]
+            },
+            "font_size": {
+              "type": "integer",
+              "description": "24-160. 84 is the default."
+            },
+            "color": {
+              "type": "string",
+              "description": "Hex like #FFFFFF, or a colour word."
+            },
+            "position": {
+              "type": "string",
+              "enum": [
+                "bottom",
+                "middle",
+                "top"
+              ]
+            },
+            "words_per_caption": {
+              "type": "integer",
+              "description": "1-6 words on screen at once. 3 is default."
+            },
+            "uppercase": {
+              "type": "boolean"
+            },
+            "highlight": {
+              "type": "boolean",
+              "description": "Light each word up as it is spoken"
+            },
+            "highlight_color": {
+              "type": "string",
+              "description": "Hex, or a colour word. Default #FFE600."
+            }
+          }
+        }
+      },
+      "required": [
+        "url"
+      ]
+    }
+  },
+  {
+    "name": "job_status",
+    "title": "Check a processing job",
+    "description": "Where a job has got to: queued, running, done, failed or cancelled.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "job_id": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "job_id"
+      ]
+    }
+  },
+  {
+    "name": "queue_status",
+    "title": "Check the queue",
+    "description": "What the queue is doing, how much room is left, and whether it is paused. Check this before reporting that nothing is happening.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "clip_posts",
+    "title": "Where a clip was posted",
+    "description": "Where clips were posted and whether each post is live, with its link. Give clip_id for one clip, or video_id for every clip of a video. Read-only: posts nothing. A post can show as published a few minutes before its link is known; check again then.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clip_id": {
+          "type": "integer",
+          "description": "One clip, from list_clips"
+        },
+        "video_id": {
+          "type": "string",
+          "description": "Every clip of this video"
+        }
+      }
+    }
+  },
+  {
+    "name": "list_videos",
+    "title": "List processed videos",
+    "description": "Videos Clips Kitty has processed, newest first, with clip counts.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "list_clips",
+    "title": "List a video's clips",
+    "description": "The clips from one video: id, score, timestamps in the video, the clip file's length in seconds (it includes the end card, so it can be longer than the timestamps; use it for 'the last 3 seconds') and title. Scores are the model's ranking, 0-100.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "video_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "video_id"
+      ]
+    }
+  },
+  {
+    "name": "clip_captions",
+    "title": "Read a clip's captions",
+    "description": "The transcript of one clip, as burned-in caption lines with times.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clip_id": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "clip_id"
+      ]
+    }
+  },
+  {
+    "name": "set_clip_text",
+    "title": "Set a clip's title, description or hashtags",
+    "description": "Change the title, description or hashtags of one clip, as the clip editor's text boxes do. Only what you pass changes. Titles are cut at 100 characters. Hashtags replace the clip's current list. This never posts anything.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clip_id": {
+          "type": "integer",
+          "description": "One clip, from list_clips"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "hashtags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The clip's whole hashtag list, e.g. [\"gaming\", \"gta6\"]"
+        }
+      },
+      "required": [
+        "clip_id"
+      ]
+    }
+  },
+  {
+    "name": "hyperframes_catalog",
+    "title": "Animation blocks",
+    "description": "HyperFrames' catalog of ready-made animation blocks (lower thirds, follow and subscribe cards, titles, social posts). With no arguments: the blocks made to sit over a video. query searches the whole catalog. block gives one block's variables, the text and colours add_animation can set. Blocks without variables play as designed.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "description": "Search words, e.g. 'subscribe' or 'lower third'."
+        },
+        "block": {
+          "type": "string",
+          "description": "One block's name, for its variables."
+        }
+      }
+    }
+  },
+  {
+    "name": "hyperframes_guide",
+    "title": "How to write an animation",
+    "description": "A short guide, from HyperFrames' own docs, to writing an animation as HTML in their format: the root, a transparent background, one paused GSAP timeline. Read it before passing html to add_animation.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
+  },
+  {
+    "name": "add_animation",
+    "title": "Add an animation to a clip",
+    "description": "Put an animation on a clip with HyperFrames, then re-render the clip with it; the source video is never touched. Give exactly ONE of: block plus variables (from hyperframes_catalog: call it with block FIRST and use only the variable names it lists, or the block shows its demo text), html (a full HyperFrames composition, see hyperframes_guide), or request in plain words ('a subscribe button pop at the end'), which Clips Kitty's AI writes. start is seconds into the clip. Rendering takes a minute or more. The clip gets a NEW id when it is done: use that one afterwards.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clip_id": {
+          "type": "integer",
+          "description": "From list_clips"
+        },
+        "block": {
+          "type": "string",
+          "description": "A block name from hyperframes_catalog"
+        },
+        "variables": {
+          "type": "object",
+          "description": "The block's variables, named exactly as hyperframes_catalog with block lists them, e.g. {\"name\": \"GG WP\"}"
+        },
+        "html": {
+          "type": "string",
+          "description": "A complete HyperFrames index.html"
+        },
+        "request": {
+          "type": "string",
+          "description": "What the animation should be, in plain words"
+        },
+        "start": {
+          "type": "number",
+          "description": "Seconds into the clip. Default 0."
+        },
+        "duration": {
+          "type": "number",
+          "description": "Seconds, for a block or a request."
+        }
+      },
+      "required": [
+        "clip_id"
+      ]
+    }
+  },
+  {
+    "name": "remove_animations",
+    "title": "Remove a clip's animations",
+    "description": "Take every animation off a clip by re-rendering it without them. The clip gets a NEW id when it is done.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clip_id": {
+          "type": "integer",
+          "description": "From list_clips"
+        }
+      },
+      "required": [
+        "clip_id"
+      ]
+    }
+  }
+]

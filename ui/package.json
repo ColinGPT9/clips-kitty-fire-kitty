@@ -11,11 +11,14 @@
     "dev": "node scripts/dev.cjs",
     "dev:web": "vite",
     "build": "electron-vite build",
+    "build:hosted": "vite build --config vite.hosted.config.mts --mode hosted",
     "typecheck": "tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.node.json",
     "package": "electron-vite build && electron-builder --win"
   },
   "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
     "electron-updater": "^6.8.9",
+    "firebase": "13.4.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

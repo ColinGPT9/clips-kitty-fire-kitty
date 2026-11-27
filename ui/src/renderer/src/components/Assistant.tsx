@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { openAISetup } from '../lib/aiSetup'
-import { api, type AgentModelList } from '../lib/api'
+import type { AgentModelList } from '../lib/api'
+// The /agent/* calls go through chatTransport: the engine on the desktop,
+// Gemini in the page on the web (Clips Kitty Fire Kitty).
+import { chatApi as api, hostedChat, usePosting } from '../lib/chatTransport'
 import {
   chatState,
   plainReply,
@@ -63,6 +66,8 @@ export default function Assistant({
   const setPlanNote = (value: string): void => updateChat({ planNote: value })
   const setSchedule = (value: ChatSchedule | null): void => updateChat({ schedule: value })
   const [input, setInput] = useState('')
+  // On the web only the owner may post; the card says so (lib/chatTransport).
+  const posting = usePosting()
   const scrollRef = useRef<HTMLDivElement>(null)
   // The Gemma 4 build to offer when nothing installed can run the box (#121).
   const [install, setInstall] = useState<{ model: string; size_gb: number } | null>(null)
@@ -147,7 +152,9 @@ export default function Assistant({
     }
   }
 
-  const picker = (
+  // Clips Kitty Fire Kitty, the hosted page: one Gemini model, so no picker and no
+  // install offer (lib/chatTransport).
+  const picker = hostedChat ? null : (
     <AssistantModelPicker
       groups={models?.groups ?? []}
       value={model}
@@ -356,7 +363,7 @@ export default function Assistant({
     return (
       <section className="h-full overflow-y-auto p-3" aria-label={t('Assistant')}>
         {picker}
-        {install ? (
+        {install && !hostedChat ? (
           /* Nothing installed can run the box. Say what it needs and offer it,
              rather than sending someone to another page to choose a build. */
           <>
@@ -499,8 +506,9 @@ export default function Assistant({
             </p>
           ))}
           {planNote && <p className="text-[11px] text-warn">{planNote}</p>}
+          {posting.note && <p className="text-[11px] text-muted">{t(posting.note)}</p>}
           <div className="flex gap-2 pt-1">
-            <button className="btn-accent !py-1 text-xs" disabled={busy} onClick={confirmPlan}>
+            <button className="btn-accent !py-1 text-xs" disabled={busy || !posting.allowed} onClick={confirmPlan}>
               {schedule ? t('Schedule these') : t('Upload these')}
             </button>
             <button
