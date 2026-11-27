@@ -128,14 +128,14 @@ export function fakeStartChat(opts: {
           intent = 'post'
           return reply('', [{ name: 'list_videos', args: {} }])
         }
+        if (/animation|title card/.test(text) && can.has('hyperframes_catalog')) {
+          intent = 'animation'
+          return reply('', [{ name: 'hyperframes_catalog', args: {} }])
+        }
         if (/sample|make shorts|clip/.test(text) && can.has('queue_video')) {
           intent = 'sample'
           const focus = /about (.+)$/.exec(request)?.[1]?.trim() ?? ''
           return reply('', [{ name: 'queue_video', args: { url: 'sample:gta6', ...(focus ? { focus } : {}) } }])
-        }
-        if (/animation|title card/.test(text) && can.has('hyperframes_catalog')) {
-          intent = 'animation'
-          return reply('', [{ name: 'hyperframes_catalog', args: {} }])
         }
         intent = ''
         return reply('This is the stand-in Gemini. Ask me to make Shorts from the sample, or to post your clips.')
@@ -154,7 +154,11 @@ export function fakeStartChat(opts: {
         }
         return reply('There are no finished videos to post yet.')
       }
-      if (intent === 'sample') return reply('I queued the sample. The clips show here when they are ready.')
+      if (intent === 'sample') {
+        // Say what the tool said when it did not queue (the real Gemini would).
+        if (/not queued|not answering|^error/i.test(said) || !/queued/i.test(said)) return reply(said || 'Done.')
+        return reply('I queued the sample. The clips show here when they are ready.')
+      }
       if (intent === 'post') return reply('Here is the plan. Nothing is posted until the owner presses the button.')
       if (intent === 'animation') return reply('Those are the animations I can add to a clip.')
       return reply('Done.')

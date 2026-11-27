@@ -53,6 +53,15 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v : ''
 }
 
+/** A media token is `<visitor>.<exp>.<mac>`. Swap it only for another
+ *  visitor or when under 30 minutes are left. */
+function needsNewMediaToken(current: string, next: string): boolean {
+  if (!current) return true
+  const [visitor, exp] = current.split('.')
+  if (visitor !== next.split('.')[0]) return true
+  return Number(exp || 0) * 1000 - Date.now() < 30 * 60 * 1000
+}
+
 /** The session route's fields are named in DESIGN-FORK-v2 section 4 but not
  *  spelled there, so this accepts the likely spellings and fills the rest. */
 export function readSession(raw: unknown): HostedSession {
@@ -247,7 +256,9 @@ export default function HostedApp(): JSX.Element {
       const res = await hostedFetch('/hosted/session')
       if (!res.ok) throw new Error(String(res.status))
       const s = readSession(await res.json())
-      if (s.mediaToken && s.mediaToken !== mediaToken()) setMediaToken(s.mediaToken)
+      // A new token every poll would change each <video> src, and the
+      // browser would fetch every clip again every 3 s.
+      if (s.mediaToken && needsNewMediaToken(mediaToken(), s.mediaToken)) setMediaToken(s.mediaToken)
       setSession(s)
       setOwner(s.owner || !!ownerToken())
       setOffline(false)

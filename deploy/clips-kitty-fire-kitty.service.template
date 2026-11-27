@@ -21,6 +21,8 @@ EnvironmentFile=/etc/clips-kitty-fire-kitty.env
 EnvironmentFile=-/etc/clips-kitty-fire-kitty.public.env
 Environment=CLIPS_KITTY_HOSTED=1
 Environment=CLIPS_STUDIO_DATA_DIR=/var/lib/clips-kitty-fire-kitty
+# AI Chat's MCP tools call the engine back here: keep it equal to --port below.
+Environment=CLIPS_STUDIO_API=http://127.0.0.1:8765
 Environment=CK_PUBLIC_HOST=@DOMAIN@
 Environment=CK_ALLOWED_ORIGINS=https://@PROJECT_ID@.web.app,https://@PROJECT_ID@.firebaseapp.com
 Environment=CK_FIREBASE_PROJECT_NUMBER=@PROJECT_NUMBER@
