@@ -1,7 +1,7 @@
 import type { WoopAccount } from './woopTargets'
 import { engineUrl, headers as hostedHeaders, mediaToken } from '../hosted/hostedFetch'
 
-/** Whether the Ask Clips Kitty box can run, on which model, and if not why. */
+/** Whether the AI Chat box can run, on which model, and if not why. */
 export interface AgentStatus {
   ready: boolean
   /** A full spec: "ollama/gemma4:e4b", "openrouter/google/gemma-4-26b-a4b-it". */
