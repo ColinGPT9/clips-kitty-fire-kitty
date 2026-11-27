@@ -85,3 +85,8 @@ nvidia-ml-py>=12.575.51,<14
 # Voices are NOT bundled: ~60 MB each across 15 languages, downloaded on
 # demand into data/voices/ the first time a language is dubbed.
 piper-tts>=1.5.0,<2
+# Clips Kitty Fire Kitty only (the hosted web demo, hosted/appcheck.py): checks Firebase App
+# Check tokens against Google's public keys. Imported only with
+# CLIPS_KITTY_HOSTED=1; the desktop app never loads it. Pinned exactly for the
+# #BuildHybridAI freeze.
+PyJWT[crypto]==2.15.1

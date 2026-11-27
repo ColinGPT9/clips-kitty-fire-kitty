@@ -3366,6 +3366,16 @@ def create_app(config: dict, settings_path: Path) -> FastAPI:
             config["content_language"] = body.content_language
         return {"ok": True, "note": "restart serve to apply pipeline-level changes"}
 
+    # Clips Kitty Fire Kitty, the hosted web demo (hosted/): App Check, visitors, an
+    # allow-list guard and the browser AI bridge. Only with CLIPS_KITTY_HOSTED=1;
+    # without it nothing below runs and the app is exactly as before.
+    if os.environ.get("CLIPS_KITTY_HOSTED") == "1":
+        # By name, so the desktop build's PyInstaller analysis never pulls the
+        # hosted package (or PyJWT) into the Windows app.
+        import importlib
+
+        importlib.import_module("hosted").install(app, config=config, db=db, worker=worker, data_dir=data_dir)
+
     return app
 
 

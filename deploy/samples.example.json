@@ -1,0 +1,15 @@
+{
+  "_about": "Clips Kitty Fire Kitty samples. Copy to <data dir>/samples.json on the server and fill it in there. The real file names the CC BY creator for the on-screen credit, so it is never committed. file and transcript are paths under the data dir (or absolute). transcript is the sample's Whisper transcript, made once by an owner run, so a visitor's sample run skips transcription. seconds is the sample's length.",
+  "samples": [
+    {
+      "name": "gta6",
+      "title": "GTA 6 sample",
+      "file": "samples/gta6.mp4",
+      "transcript": "samples/gta6.transcript.json",
+      "seconds": 660,
+      "credit_text": "Video by <creator>, CC BY",
+      "credit_url": "https://www.youtube.com/watch?v=<id>",
+      "licence": "CC BY"
+    }
+  ]
+}

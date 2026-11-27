@@ -30,6 +30,40 @@ from server.events import broadcaster
 # retries; older ones are pruned so the folder can't grow without limit.
 _KEEP_LOGS = 50
 
+
+def _hosted() -> bool:
+    import os
+
+    return os.environ.get("CLIPS_KITTY_HOSTED") == "1"
+
+
+def _enter_hosted_visitor(payload: dict):
+    """In the hosted web demo, set hosted.context.VISITOR to the job's visitor
+    and return the token to reset it with. None (and nothing imported) on the
+    desktop app."""
+    if not _hosted():
+        return None
+    return _hosted_context().VISITOR.set(payload.get("visitor"))
+
+
+def _hosted_context():
+    # By name, so the desktop build's PyInstaller analysis never pulls the
+    # hosted package into the Windows app.
+    import importlib
+
+    return importlib.import_module("hosted.context")
+
+
+def _leave_hosted_visitor(token) -> None:
+    if token is None:
+        return
+    context = _hosted_context()
+    try:
+        context.VISITOR.reset(token)
+    except ValueError:
+        context.VISITOR.set(None)
+
+
 # (base, weight, label) per pipeline stage, folded into one overall progress
 # figure. Kept identical to the UI's STAGES in ui/src/renderer/src/lib/
 # jobProgress.ts, so the app and an integration's dock never show different
@@ -147,6 +181,9 @@ class Worker(threading.Thread):
                     "started": time.time(), "fraction": 0.0, "stage": "", "label": "Starting",
                 }
             payload = json.loads(job["payload"])
+            # Hosted web demo only (hosted/): the job runs as its visitor, so
+            # the browser AI backend hands its prompts to that visitor's page.
+            visitor_token = _enter_hosted_visitor(payload)
             # One log file per job, so a batch that ran overnight is still
             # diagnosable in the morning: the 400-line in-memory ring holds
             # minutes, and a failure six videos ago scrolled away long before
@@ -335,6 +372,7 @@ class Worker(threading.Thread):
                 cancel.set_active(None)
                 feedback.close_job_log()
                 self._prune_logs()
+                _leave_hosted_visitor(visitor_token)
 
     def _record_progress(self, job_id: int, event: dict) -> None:
         stage = _STAGES.get(event.get("stage") or "")
@@ -621,6 +659,11 @@ class Worker(threading.Thread):
         """
         then = payload.get("then") or {}
         if then.get("action") != "publish":
+            return
+        if _hosted() and not payload.get("owner"):
+            # The hosted web demo posts with the owner's own WoopSocial key, so
+            # a visitor's run (or a retry of one) never posts by itself.
+            print("  Publish skipped: in the web demo only the owner's runs can post.")
             return
         video_id = job["video_id"] if "video_id" in job.keys() else ""
         if not video_id:
