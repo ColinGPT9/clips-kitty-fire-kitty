@@ -22,10 +22,14 @@ function unavailable(what: string): void {
 export function installBrowserShim(): void {
   if (window.studio) return // running under Electron; leave it alone
 
-  console.info(
-    '[browser] Running outside Electron. Native features are stubbed; ' +
-      'everything that talks to the engine works normally.'
-  )
+  // The hosted web page (Clips Kitty Fire Kitty) is meant to run in a browser,
+  // so this note would only puzzle a visitor who opens the console.
+  if (import.meta.env.VITE_HOSTED !== '1') {
+    console.info(
+      '[browser] Running outside Electron. Native features are stubbed; ' +
+        'everything that talks to the engine works normally.'
+    )
+  }
 
   window.studio = {
     platform: 'browser',
