@@ -209,6 +209,21 @@ def _write_note(job_id: int, video_id: str | None, message: str) -> None:
         d.close()
 
 
+def job_started(job_id: int | None, video_id: str | None = None) -> None:
+    """A job (or a Retry of it) starts: forget that its page had gone, so the
+    retried run asks the page again instead of stopping at once. Called by
+    the Worker (server/jobs.py) in hosted mode."""
+    if job_id is None:
+        return
+    with _lock:
+        had = _gone_jobs.pop(job_id, None)
+        _notes.pop(job_id, None)
+    if had:
+        _write_note(job_id, video_id, "")  # the hosted table's note too
+        with _lock:
+            _notes.pop(job_id, None)
+
+
 def _page_gone(p: Prompt) -> LLMError:
     """Mark the job stopped and cancel its run. The page shows PAGE_GONE."""
     if p.job_id is not None:

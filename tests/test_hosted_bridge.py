@@ -173,6 +173,30 @@ def test_page_gone_stops_the_job_and_cancels_the_run(monkeypatch):
     cancel.clear("local_gone")
 
 
+def test_retry_asks_the_page_again(client, monkeypatch):
+    """Retry runs the same job id again: the bridge forgets the gone page when
+    the Worker starts it (server/jobs.py), so the retried run's prompts reach
+    the page instead of stopping at once."""
+    monkeypatch.setattr(bridge, "START_WAIT_S", 0.3)
+    monkeypatch.setattr(bridge, "PRESENT_S", 0.3)
+    cancel.clear("local_retry")
+    first = _Ask(job_id=9, video_id="local_retry")
+    first.join(5)
+    assert first.error.message == bridge.PAGE_GONE
+    cancel.clear("local_retry")  # the Worker does this when the job starts
+    bridge.job_started(9, "local_retry")
+    assert bridge.note_for(9) is None
+    again = _Ask(job_id=9, video_id="local_retry")
+    r = _poll(client)
+    assert r.status_code == 200
+    pid = r.json()["id"]
+    client.post(f"/hosted/prompts/{pid}/answer", headers=_h(A),
+                json={"text": "{}", "source": "on_device", "reason": "fits", "model": "m", "ms": 1})
+    again.join(5)
+    assert again.error is None
+    cancel.clear("local_retry")
+
+
 def test_request_thread_prompt_gone_cancels_nothing(monkeypatch):
     monkeypatch.setattr(bridge, "START_WAIT_S", 0.2)
     cancel.set_active("someone_else")

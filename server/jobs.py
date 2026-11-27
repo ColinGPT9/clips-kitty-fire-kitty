@@ -46,6 +46,17 @@ def _enter_hosted_visitor(payload: dict):
     return _hosted_context().VISITOR.set(payload.get("visitor"))
 
 
+def _hosted_job_started(job) -> None:
+    """In the hosted web demo, a Retry starts over with the page: the bridge
+    forgets that this job's page had gone. Nothing on the desktop app."""
+    if not _hosted():
+        return
+    import importlib
+
+    video_id = job["video_id"] if "video_id" in job.keys() else None
+    importlib.import_module("hosted.bridge").job_started(job["id"], video_id)
+
+
 def _hosted_context():
     # By name, so the desktop build's PyInstaller analysis never pulls the
     # hosted package into the Windows app.
@@ -184,6 +195,7 @@ class Worker(threading.Thread):
             # Hosted web demo only (hosted/): the job runs as its visitor, so
             # the browser AI backend hands its prompts to that visitor's page.
             visitor_token = _enter_hosted_visitor(payload)
+            _hosted_job_started(job)
             # One log file per job, so a batch that ran overnight is still
             # diagnosable in the morning: the 400-line in-memory ring holds
             # minutes, and a failure six videos ago scrolled away long before
