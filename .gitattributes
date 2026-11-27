@@ -10,3 +10,7 @@ vendor/** linguist-vendored
 *.model binary
 *.mp4  binary
 *.png  binary
+
+# Clips Kitty Fire Kitty server scripts run on Linux: keep LF line endings.
+deploy/*.sh text eol=lf
+deploy/*.template text eol=lf
