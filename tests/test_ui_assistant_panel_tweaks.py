@@ -240,6 +240,6 @@ def test_the_try_examples_show_hyperframes_and_shorts():
     assert "t('Publish my best Shorts, 5 a day')" in examples
     # The web version takes no links: there the first example uses the
     # sample video instead (still three examples on screen).
-    assert "hostedChat ? t('Make Shorts from the sample about the bank robbery') : t('Clip this stream: ')" in examples
+    assert "hostedChat ? t('Make Shorts from the sample about the robberies') : t('Clip this stream: ')" in examples
     assert len(re.findall(r"\bt\('", examples)) == 5  # "Try:", three examples and the web one
     assert "onClick={() => setInput(example)}" in box

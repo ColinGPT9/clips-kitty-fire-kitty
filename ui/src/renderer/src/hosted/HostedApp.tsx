@@ -505,7 +505,7 @@ export default function HostedApp(): JSX.Element {
                     id="fk-focus"
                     className="input"
                     maxLength={300}
-                    placeholder={t('For example: the funniest moments, or the bank robbery')}
+                    placeholder={t('For example: the funniest moments, or the robberies')}
                     value={focus}
                     onChange={(e) => setFocus(e.target.value)}
                     disabled={busy || starting || !!upload}
@@ -608,7 +608,9 @@ export default function HostedApp(): JSX.Element {
                 </p>
               )}
 
-              {/* 5. The finished example */}
+              {/* 5. The finished example. Hidden while the server names none
+                  (HOSTED-SETUP step 10 sets it), so judges never meet a dead button. */}
+              {!!session?.publicVideoIds.length && (
               <section aria-labelledby="fk-example-title" className="card space-y-3" id="fk-example">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <div className="flex-1">
@@ -637,6 +639,7 @@ export default function HostedApp(): JSX.Element {
                   />
                 )}
               </section>
+              )}
             </>
           )}
 

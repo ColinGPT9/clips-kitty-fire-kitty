@@ -447,7 +447,7 @@ export default function Assistant({
               // stay one or two short rows in the panel.
               // The web version takes no links: its first example uses the
               // sample video instead.
-              hostedChat ? t('Make Shorts from the sample about the bank robbery') : t('Clip this stream: '),
+              hostedChat ? t('Make Shorts from the sample about the robberies') : t('Clip this stream: '),
               t('Add a HyperFrames animation to my clip'),
               t('Publish my best Shorts, 5 a day')
             ].map((example) => (
