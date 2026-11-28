@@ -19,6 +19,7 @@ import {
   type ModelLike
 } from '../hybrid'
 import { DEFAULT_SETTINGS } from '../firebase'
+import { fakeRunPrompt, fakeSpeech, setFakeDeviceStatus } from '../fakeAi'
 import pipeline from './pipelineSchemas.json'
 import { never, run, test } from './harness'
 
@@ -234,6 +235,120 @@ test('the visit counts and every reason has words', () => {
   for (const [reason, words] of Object.entries(REASON_TEXT)) {
     if (reason !== 'fits') assert.ok(words && !words.includes('—'), reason)
   }
+})
+
+// ---- speech (kind 'audio') ---------------------------------------------------
+
+const SPEECH_SCHEMA = {
+  type: 'object',
+  properties: {
+    language: { type: 'string' },
+    segments: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { start: { type: 'number' }, end: { type: 'number' }, text: { type: 'string' } },
+        required: ['start', 'end', 'text']
+      }
+    }
+  },
+  required: ['language', 'segments']
+}
+
+const SPEECH_WORDS = 'Speech goes to cloud Gemini: Firebase AI Logic sends only text and pictures to Gemini Nano.'
+
+const audioPrompt = (over: Partial<BridgePrompt> = {}): BridgePrompt => ({
+  id: 'p_a1',
+  purpose: 'Transcribing speech',
+  kind: 'audio',
+  prompt: 'Transcribe exactly what the people in this audio say.',
+  schema: SPEECH_SCHEMA,
+  max_output_tokens: 4096,
+  audio: { mime: 'audio/mpeg', data: 'SUQzBAAAAAAA', seconds: 64 },
+  ...over
+})
+
+test('an audio prompt goes to the cloud with its sound and never touches the device', async () => {
+  for (const opts of [{}, { status: 'unavailable' as DeviceStatus }, { api: false }]) {
+    const f = fake({ ...opts, cloud: async () => answerOf('{"language":"en","segments":[]}', 'in_cloud') })
+    let asked = 0
+    f.deps.availability = async () => {
+      asked += 1
+      return 'available'
+    }
+    const a = await runPromptWith(f.deps, audioPrompt())
+    assert.deepEqual([a.source, a.reason, a.model], ['in_cloud', 'audio_cloud_only', DEFAULT_SETTINGS.cloud_model])
+    assert.equal(f.calls.device, 0)
+    assert.deepEqual(f.calls.schemas, [], 'no device model was made')
+    assert.equal(asked, 0, 'the device was not even asked if it is ready')
+    assert.equal(f.calls.cloud, 1)
+    const parts = f.calls.requests[0].contents[0].parts as unknown as Record<string, unknown>[]
+    const inline = parts.filter((part) => 'inlineData' in part)
+    assert.equal(inline.length, 1)
+    assert.deepEqual(inline[0].inlineData, { mimeType: 'audio/mpeg', data: 'SUQzBAAAAAAA' })
+    assert.equal((parts[0] as { text: string }).text, audioPrompt().prompt)
+  }
+})
+
+test('an audio prompt asks for JSON with its schema', () => {
+  const config = buildRequest(audioPrompt()).generationConfig as Record<string, unknown>
+  assert.equal(config.responseMimeType, 'application/json')
+  assert.ok(config.responseSchema, 'the schema is sent')
+  assert.ok(JSON.stringify(config.responseSchema).includes('segments'))
+  assert.equal(config.maxOutputTokens, 4096)
+  // Text and json prompts carry no sound.
+  for (const kind of ['json', 'text']) {
+    const parts = buildRequest(prompt({ kind, audio: audioPrompt().audio })).contents[0].parts
+    assert.equal(parts.length, 1, kind)
+  }
+})
+
+test('a failed audio prompt is retried once in the cloud after 2 s', async () => {
+  const f = fake({
+    cloud: async (n) => {
+      if (n === 1) throw new Error('503')
+      return answerOf('{"language":"en","segments":[]}', 'in_cloud')
+    }
+  })
+  const a = await runPromptWith(f.deps, audioPrompt())
+  assert.deepEqual([a.source, a.reason], ['in_cloud', 'audio_cloud_only'])
+  assert.deepEqual(f.waits, [2000])
+  assert.equal(f.calls.cloud, 2)
+  assert.equal(f.calls.device, 0)
+  const g = fake({
+    cloud: async () => {
+      throw new Error('down')
+    }
+  })
+  await assert.rejects(runPromptWith(g.deps, audioPrompt()), /down/)
+  assert.equal(g.calls.cloud, 2)
+})
+
+test('an audio prompt with no sound fails without asking anyone', async () => {
+  const f = fake({})
+  await assert.rejects(runPromptWith(f.deps, audioPrompt({ audio: null })))
+  assert.equal(f.calls.cloud + f.calls.device, 0)
+})
+
+test('the speech reason has the agreed words', () => {
+  assert.equal(REASON_TEXT.audio_cloud_only, SPEECH_WORDS)
+})
+
+test('the stand-in Gemini answers a speech part with schema-valid JSON', async () => {
+  setFakeDeviceStatus('available')
+  const a = await fakeRunPrompt(audioPrompt())
+  assert.deepEqual([a.source, a.reason], ['in_cloud', 'audio_cloud_only'])
+  const body = JSON.parse(a.text) as { language: unknown; segments: { start: number; end: number; text: string }[] }
+  assert.equal(body.language, 'en')
+  assert.equal(body.segments.length, 13)
+  for (const [i, seg] of body.segments.entries()) {
+    assert.equal(typeof seg.start, 'number')
+    assert.equal(typeof seg.end, 'number')
+    assert.ok(seg.end > seg.start && seg.end <= 64, String(i))
+    assert.equal(seg.text, `Fake speech part ${i + 1} for the rehearsal.`)
+  }
+  assert.deepEqual(fakeSpeech(0).segments, [])
+  assert.deepEqual(fakeSpeech(7).segments.map((s) => [s.start, s.end]), [[0, 4.5], [5, 7]])
 })
 
 void run()
