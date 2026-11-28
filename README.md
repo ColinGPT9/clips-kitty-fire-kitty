@@ -18,12 +18,6 @@ Shorts from a long video in a browser tab, with no install, no account and no pe
 
 ---
 
-<div align="center">
-
-**English** · [简体中文](docs/readme/README_zh.md) · [日本語](docs/readme/README_ja.md) · [한국어](docs/readme/README_ko.md) · [Türkçe](docs/readme/README_tr.md) · [Русский](docs/readme/README_ru.md) · [Tiếng Việt](docs/readme/README_vi.md) · [ไทย](docs/readme/README_th.md) · [Deutsch](docs/readme/README_de.md) · [Español](docs/readme/README_es.md) · [Français](docs/readme/README_fr.md) · [Português (Brasil)](docs/readme/README_pt-BR.md) · [العربية](docs/readme/README_ar.md) · [Bahasa Indonesia](docs/readme/README_id.md) · [Italiano](docs/readme/README_it.md) · [हिन्दी](docs/readme/README_hi.md) · [বাংলা](docs/readme/README_bn.md) · [Filipino](docs/readme/README_tl.md) · [اردو](docs/readme/README_ur.md)
-
-</div>
-
 # Clips Kitty: the free, open-source Opus Clip alternative for chatting, gaming and sports, on your own PC
 
 <a href="https://apps.microsoft.com/detail/9NB6XT7DSQZZ">
@@ -41,12 +35,6 @@ Shorts from a long video in a browser tab, with no install, no account and no pe
 <a href="https://youtu.be/BVlAzSWb-d8"><img src="docs/demo/clips-kitty-gta6-setup-guide.gif" alt="Watch the Clips Kitty setup guide on YouTube: turn a gaming stream into a captioned vertical clip" width="100%"></a>
 
 <a href="https://youtu.be/g1dMqrq-YaI"><img src="https://github.com/user-attachments/assets/2a1bdd85-723e-46d6-b74b-00579c71b6a7" alt="Clips Kitty turning an NBA broadcast into a 9:16 clip that follows the ball" width="100%"></a>
-
-### Star and share Clips Kitty ⭐ Goal: 700
-
-**Please star the repo and share it.** It costs you nothing, and there is no
-marketing budget behind this, so word of mouth is the only way the next small
-YouTuber or streamer finds out a free option exists.
 
 **I made it for YouTubers, Twitch streamers, and content creators** who cannot
 afford the other options or an editor. It is a free Opus Clip, Vizard and Klap
@@ -158,7 +146,7 @@ yourself. Clips Kitty is also free, and that first pass is the part it does for 
 graphics card, you clip occasionally, or you need to work from a phone. Clips Kitty is
 built for clipping at volume on hardware you already own.
 
-**[Full comparison of all seven, with what each one is best at](site/alternatives.html)**
+**The Clips Kitty website has a full comparison of all seven, with what each one is best at.**
 
 <sub>Prices checked on each company's own pricing page, 17 September 2026. CapCut
 publishes no pricing page we could read, so no price is quoted for it. Plans change; this
@@ -329,7 +317,7 @@ Two of those are worth expanding on:
 
 **Windows only** for the app. The Python engine should run on Linux/macOS, but
 no Mac build exists and the maintainer has no Mac to test one on. See
-[#62](../../issues/62) if you have one and want to help.
+Clips Kitty issue 62 if you have one and want to help.
 
 Running from source needs the things the installer would otherwise bundle for you:
 
@@ -346,7 +334,7 @@ does not appear at all. The Store installs new versions when it gets to them; to
 one at once, open Clips Kitty's page in the Microsoft Store and press **Update**.
 
 **Or grab the installer.** The latest **Web Setup** from
-[Releases](../../releases) and run it. It carries the app, the Python engine, every
+the Clips Kitty releases and run it. It carries the app, the Python engine, every
 library, FFmpeg, the AI runtime and all the detection and transcription weights: no
 Python, no PATH, no terminal, and no second program to install.
 
@@ -445,7 +433,7 @@ is the one with the most hours on it; it is what `config/settings.yaml` ships wi
 Everything else is listed because it is a sensible size and free to use commercially,
 not because clip quality has been measured with it. They all work, since the app talks
 to every model identically through Ollama, but nobody has checked whether they pick
-better moments. Closing that gap is [#38](../../issues/38).
+better moments. Closing that gap is Clips Kitty issue 38.
 
 Anything Ollama serves works, and switching is one click. Translation can use a
 *different* model than clipping. Set `llm.translation_model`.
@@ -486,7 +474,7 @@ raise `llm.num_ctx` and `analysis.chunk_seconds` together and move up a model si
 on a smaller one, drop to `gemma3:4b`.
 
 If you benchmark Clips Kitty on different hardware, please post it in
-[Discussions](../../discussions). Real numbers from real machines help everyone size
+the Clips Kitty discussions. Real numbers from real machines help everyone size
 their setup.
 
 ## Supported platforms
@@ -521,28 +509,28 @@ written in English and in that language, and **reporting a bad word is a complet
 contribution**: no pull request needed. [How it works](docs/TRANSLATING.md).
 
 **Needs finishing** (about 68 strings still in English):
-[বাংলা (Bengali)](../../issues/43) ·
-[Italiano](../../issues/44) ·
-[한국어 (Korean)](../../issues/45) ·
-[ไทย (Thai)](../../issues/46) ·
-[Tagalog (Filipino)](../../issues/47) ·
-[Türkçe (Turkish)](../../issues/48) ·
-[اردو (Urdu)](../../issues/49) ·
-[Tiếng Việt (Vietnamese)](../../issues/50) ·
-[中文 (Chinese)](../../issues/51)
+বাংলা (Bengali) ·
+Italiano ·
+한국어 (Korean) ·
+ไทย (Thai) ·
+Tagalog (Filipino) ·
+Türkçe (Turkish) ·
+اردو (Urdu) ·
+Tiếng Việt (Vietnamese) ·
+中文 (Chinese)
 
 **Needs checking** (complete, but nobody has verified it reads naturally):
-[العربية (Arabic)](../../issues/52) ·
-[Deutsch (German)](../../issues/53) ·
-[Español (Spanish)](../../issues/54) ·
-[Français (French)](../../issues/55) ·
-[हिन्दी (Hindi)](../../issues/56) ·
-[Bahasa Indonesia (Indonesian)](../../issues/57) ·
-[日本語 (Japanese)](../../issues/58) ·
-[Português (Portuguese)](../../issues/59) ·
-[Русский (Russian)](../../issues/60)
+العربية (Arabic) ·
+Deutsch (German) ·
+Español (Spanish) ·
+Français (French) ·
+हिन्दी (Hindi) ·
+Bahasa Indonesia (Indonesian) ·
+日本語 (Japanese) ·
+Português (Portuguese) ·
+Русский (Russian)
 
-Want a language that isn't here? [#61](../../issues/61).
+Want a language that isn't here? See Clips Kitty issue 61.
 
 ## Publish to YouTube
 
@@ -771,7 +759,7 @@ there, step by step, to a plugin installed in Clips Kitty and listed in its Mark
 The [Signals cookbook](docs/developers/signals-cookbook.md) has recipes for reading a
 game's video, the [SDK reference](docs/developers/sdk.md) has every command and call,
 and the [developer docs](docs/developers/README.md) have everything else. The website's
-[Clips Kitty SDK](site/developers.html) page is the
+Clips Kitty SDK page is the
 short version.
 
 ## Build on it
@@ -867,7 +855,7 @@ that keep it modular.
 
 Contributions are welcome. See **[CONTRIBUTING.md](CONTRIBUTING.md)** for dev setup
 and pull request expectations, and **[SECURITY.md](SECURITY.md)** to report a
-vulnerability. Issues labelled [`good-first-issue`](../../labels/good-first-issue) are
+vulnerability. Issues labelled `good-first-issue` are
 small and well-scoped if you want somewhere to start.
 
 The website lives in [site/](site/) and is published to GitHub Pages and a Hugging
@@ -888,7 +876,7 @@ Packaging and release documentation:
   video, store anything, or talk to the desktop app
 - **[docs/DOCKER.md](docs/DOCKER.md)**: running the engine without installing
   Python, FFmpeg and PyTorch yourself
-- **[PRIVACY](site/privacy.html)**: what the
+- **The website's privacy page**: what the
   app stores and what can leave your machine (short answer: nothing, unless you
   submit a bug report)
 
@@ -966,16 +954,8 @@ point: improvements to a tool built for creators stay available to those creator
 
 Still built to be modified: swap models, tune prompts, add platforms.
 
-## Star history
+## Thank you
 
 Thank you to everyone who stars, shares, reports bugs and translates Clips Kitty.
-
-<a href="https://www.star-history.com/#ColinGPT9/clips-studio&amp;Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=ColinGPT9/clips-studio&amp;type=date&amp;theme=dark&amp;legend=top-left" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=ColinGPT9/clips-studio&amp;type=date&amp;legend=top-left" />
-    <img alt="Clips Kitty GitHub star history" src="https://api.star-history.com/chart?repos=ColinGPT9/clips-studio&amp;type=date" />
-  </picture>
-</a>
 
 Optional CPU narration for video production: [local Kokoro setup](docs/LOCAL_NARRATION.md). This host utility needs no subscription or provider key.
