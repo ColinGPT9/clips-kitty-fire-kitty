@@ -12,7 +12,7 @@ Shorts from a long video in a browser tab, with no install, no account and no pe
 
 </div>
 
-- **How it uses Firebase AI Logic.** Every generative AI decision (picking the best moments, ranking them, titles and hashtags, reading what you ask for, and AI Chat) is a Gemini prompt made from the page with the Firebase AI Logic hybrid SDK. Each prompt runs on your device with Gemini Nano in Chrome when it fits, and in cloud Gemini otherwise; each answer shows where it ran. AI Chat uses cloud Gemini function calling over Clips Kitty's own MCP server. App Check protects every request. The server runs only small perception models that measure the video (Whisper, YOLOv8, TalkNet and others) and FFmpeg. How it works: [docs/HYBRID.md](docs/HYBRID.md).
+- **How it uses Firebase AI Logic.** Every AI step (speech to text, picking the best moments, ranking them, titles and hashtags, reading what you ask for, and AI Chat) is a Gemini prompt made from the page with the Firebase AI Logic hybrid SDK. Each prompt runs on your device with Gemini Nano in Chrome when it fits, and in cloud Gemini otherwise; each answer shows where it ran. Speech to text always runs in cloud Gemini, because Firebase AI Logic sends only text and pictures to Gemini Nano. AI Chat uses cloud Gemini function calling over Clips Kitty's own MCP server. App Check protects every request. The server runs no AI model: you place the facecam and game boxes in the layout picker, and the server cuts and renders with FFmpeg. How it works: [docs/HYBRID.md](docs/HYBRID.md).
 - **Built on Clips Kitty.** Clips Kitty Fire Kitty is the web version of Clips Kitty, the free, open-source Windows app that turns long videos into Shorts (described below), built for #BuildHybridAI 2026. Get the free Clips Kitty desktop app: [colingpt9.github.io/clips-studio](https://colingpt9.github.io/clips-studio/) or the [Microsoft Store](https://apps.microsoft.com/detail/9NB6XT7DSQZZ). What is new since Nov 11: [docs/BUILT-NOV-11-30.md](docs/BUILT-NOV-11-30.md). Host your own: [docs/HOSTED-SETUP.md](docs/HOSTED-SETUP.md).
 - **Licence and source.** AGPL-3.0, like Clips Kitty ([LICENSE](LICENSE), [NOTICE](NOTICE)). The source is this repository, and the page links to the exact version it runs.
 
@@ -48,23 +48,14 @@ per-clip fee, no AI usage fee.
 
 **Turn long streams and videos into ready-to-post Shorts, Reels, and TikToks,
 entirely on your own machine.** Clips Kitty is a free, open-source AI clip generator
-and video editor for creators: paste a YouTube, Twitch, or Kick link and it finds the
+and video editor for creators: give it a long video or stream and it finds the
 best moments, crops them to 9:16 with the speaker kept centred, burns in word-synced
 captions, and writes titles, descriptions, and hashtags.
 
 No cloud AI by default. No subscription. No per-clip fees. Your footage never leaves
 your computer, unless you ask it to publish a clip to your own YouTube channel.
 
-Local first, cloud when you need it: if your PC is too old to run the AI, a cloud
-provider runs it instead, billed to your own account.
-**OpenRouter is the recommended cloud path**: sign in with your OpenRouter account
-(OAuth, no key to copy) for many models (Claude, GPT, Gemini, Muse Spark and more).
-In my testing, a 2-hour video cost about 11 cents on OpenRouter, with Gemma
-(Gemma 4 26B-A4B) picking the clips and Whisper (large-v3-turbo) transcribing; what you
-pay depends on the models you pick and the length of the video.
-OpenAI, Claude, Gemini, xAI, Meta, DeepSeek and Qwen also work directly, on your own API
-key.
-See [docs/AI-BACKENDS.md](docs/AI-BACKENDS.md).
+Local first: the AI runs on your own PC. Other options: [docs/AI-BACKENDS.md](docs/AI-BACKENDS.md).
 
 **Why it exists:** most creators growing a channel are doing all of it themselves:
 filming, streaming, editing, posting. Clipping is how people find you and it is usually
@@ -74,7 +65,7 @@ needed elsewhere. This runs on hardware you already own, so it costs nothing to 
 there is no cap on how many clips you make.
 
 <img src="docs/store-screenshots/fs-dashboard-202754.png" width="100%"
-     alt="The Clips Kitty dashboard: paste a YouTube, Twitch or Kick URL, pick caption and
+     alt="The Clips Kitty dashboard: add a video, pick caption and
           format options, and a finished video row showing 38 clips produced in 19m 38s,
           with live CPU, RAM, GPU and storage readouts beside it.">
 
@@ -362,7 +353,7 @@ npm install
 npm run dev        # opens the Clips Kitty desktop app
 ```
 
-The app starts its own Python engine automatically. Paste a link in **Clip Editor**,
+The app starts its own Python engine automatically. Add a video in **Clip Editor**,
 press *Generate clips*, and watch the progress live.
 
 Building the installer yourself is one command. See
@@ -607,8 +598,8 @@ classifies a video as a Short from its shape and length on its own.
 ## Publish to every platform at once
 
 Also off by default. Turn it on in **Settings → Publish through WoopSocial**
-and a **Publish** tab appears in the editor: pick your platforms — or press
-**Everywhere** — write the title and description once, and one upload goes to
+and a **Publish** tab appears in the editor: pick your platforms (or press
+**Everywhere**), write the title and description once, and one upload goes to
 YouTube, TikTok, Instagram, Facebook, X, Threads, LinkedIn, Pinterest and
 Bluesky together. **Publish all** in the Clip Editor does a whole batch,
 spaced out so a dozen clips do not land at the same second.
@@ -630,7 +621,7 @@ it, at no extra cost to you.</sub>
 
 **Bring your own key.** You create the account, connect your own socials and
 use your own allowance. Clips Kitty charges nothing, holds no shared key and
-pays for nothing — the same arrangement as the YouTube integration, and for
+pays for nothing: the same arrangement as the YouTube integration, and for
 the same reason.
 
 Full walkthrough, per-platform support and limits:

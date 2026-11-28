@@ -6,26 +6,25 @@ Clips Kitty Fire Kitty is the web version of [Clips Kitty](https://github.com/Co
 
 ## How AI is used
 
-Every generative AI decision in Clips Kitty Fire Kitty is made by Gemini through Firebase AI Logic, called from the page with the Firebase JS SDK. Choosing the best moments, ranking them, writing titles and hashtags, reading what you ask for and driving the app from the AI Chat panel are all Gemini prompts. Each one runs on your device with Gemini Nano in Chrome when it fits (`PREFER_ON_DEVICE`), and in the cloud when it is too long, when your computer can't run Nano, or when the device call fails, in which case our code retries it in the cloud. The AI Chat panel uses cloud Gemini function calling over Clips Kitty's own MCP server. Each answer shows where it ran.
+Every AI step in Clips Kitty Fire Kitty is made by Gemini through Firebase AI Logic, called from the page with the Firebase JS SDK. Turning the speech into text, choosing the best moments, ranking them, writing titles and hashtags, reading what you ask for and driving the app from the AI Chat panel are all Gemini prompts. Each one runs on your device with Gemini Nano in Chrome when it fits (`PREFER_ON_DEVICE`), and in the cloud when it is too long, when your computer can't run Nano, or when the device call fails, in which case our code retries it in the cloud. The AI Chat panel uses cloud Gemini function calling over Clips Kitty's own MCP server. Each answer shows where it ran.
+
+**Speech to text is always cloud Gemini.** The engine cuts the video's sound into parts of about a minute and hands each part to your page as an audio prompt, with a JSON schema for the phrases and their times. Your page sends it to cloud Gemini through Firebase AI Logic. Its row in "What Gemini did" says Cloud, with the reason: "Speech goes to cloud Gemini: Firebase AI Logic sends only text and pictures to Gemini Nano." Gemini gives a start and end time for each phrase; the engine spreads that time over the phrase's words for the caption highlight, so word times are estimated, not measured.
 
 ## What the server does
 
-The server never calls a generative AI model. Every generative decision is a Gemini prompt through Firebase AI Logic. The server runs the same small perception models the desktop app does. They measure the video and do not generate anything. FFmpeg cuts and renders. When the pipeline needs a decision, it hands the prompt to your open page, and your page asks Gemini. If you close the page, the run stops and says so.
+The server runs no AI model and holds no model file. Every AI step, speech to text included, is a Gemini prompt through Firebase AI Logic. The facecam and game areas come from the boxes you place in the layout picker, not from a detector. When the pipeline needs an answer, it hands the prompt to your open page, and your page asks Gemini. If you close the page, the run stops and says so.
 
-The full list of models that run on the server:
+What the server does instead:
 
-| Model | What it measures | When it runs |
-|---|---|---|
-| Whisper (faster-whisper, `small` on the CPU) | speech to text, with word times | every uploaded video (the sample's transcript is made once, ahead of time) |
-| Silero VAD (inside faster-whisper) | where there is speech at all, so Whisper skips silence | with Whisper |
-| YOLOv8 (`yolov8n-pose` and `yolov8n`, Ultralytics) | where people are, so the crop follows them; the webcam box in gaming layouts | every run that crops or splits |
-| OpenCV's face detector (Haar cascades) | a face inside a person box, to refine the crop | beside YOLOv8, when the crop follows a face |
-| TalkNet | who is talking, when two people are on screen | every run with more than one face |
-| PANNs (MobileNetV1) | sounds such as laughter, cheering and gunfire | gaming runs |
-| RapidOCR (PaddleOCR's models) | on-screen game text | gaming runs |
-| pyannote segmentation-3.0 and WeSpeaker ResNet34 | which voice is speaking, for the second speaker's caption colour | only when that caption option is on (off by default) |
+| Part | What it does |
+|---|---|
+| FFmpeg | cuts the parts of sound for speech to text, finds silent parts (so they are not sent), renders the Shorts from your boxes, and makes the still frames |
+| The queue and the prompt bridge | one run at a time; each prompt waits for your page to answer it |
+| Plain measurements (no model) | loudness and motion curves, and the panel edges inside your game box |
+| The MCP server | the tools AI Chat calls, over HTTP |
+| App Check | checks the token on every request with Google's public keys |
 
-The basketball models (E-BARD) are part of the desktop app's sports mode, which the web version does not offer.
+In hosted mode, a guard (`core/local_models.py`) refuses every local model loader, and the setup installs none of the model packages and fetches no weights.
 
 ## The flow, in order
 
@@ -33,17 +32,19 @@ The basketball models (E-BARD) are part of the desktop app's sports mode, which 
  Your Chrome tab (Firebase Hosting)                    The engine (AWS Lightsail)
  ----------------------------------                    --------------------------
  1. App Check token (reCAPTCHA Enterprise)  ------->   checks it with Google's public keys
- 2. "Use the sample" or upload a video      ------->   queues a run (one at a time)
-                                                       Whisper, YOLOv8, TalkNet measure the video
-                                                       (PANNs and RapidOCR on gaming runs)
- 3. waits for a prompt (long-poll)          <-------   "Picking clips": the prompt and its JSON schema
- 4. Firebase AI Logic runs it:
+ 2. upload an MP4, place the boxes          ------->   queues a run (one at a time)
+ 3. waits for a prompt (long-poll)          <-------   "Transcribing speech": a part of the
+                                                       sound + JSON schema, one per minute
+    cloud Gemini (Firebase AI Logic)
+    turns it into phrases with times        ------->   the transcript is saved
+ 4. waits for a prompt                      <-------   "Picking clips": the prompt and its JSON schema
+ 5. Firebase AI Logic runs it:
     Gemini Nano on the device if it fits,
     else cloud Gemini (and badges it)
- 5. sends the answer back                   ------->   the pipeline goes on exactly as on the desktop
+ 6. sends the answer back                   ------->   the pipeline goes on as on the desktop
     ...the same for ranking, titles, your focus words...
- 6. plays and downloads the clips           <-------   FFmpeg renders them (signed links)
- 7. AI Chat: cloud Gemini function calling  <------>   /mcp: Clips Kitty's own MCP tools
+ 7. plays and downloads the clips           <-------   FFmpeg renders them from your boxes (signed links)
+ 8. AI Chat: cloud Gemini function calling  <------>   /mcp: Clips Kitty's own MCP tools
 ```
 
 ## The page
@@ -61,10 +62,13 @@ The basketball models (E-BARD) are part of the desktop app's sports mode, which 
 
 The engine is the desktop app's Python engine with one switch, `CLIPS_KITTY_HOSTED=1`. Without it nothing changes. With it, `hosted/` adds:
 
-- **One new LLM provider, `browser/gemini`** (`llm/browser_bridge.py`). The pipeline already talks to every model through one interface, so it hands each prompt to this provider, which puts it in the visitor's queue (`hosted/bridge.py`) and waits for the page's answer. No pipeline file changes.
+- **One new LLM provider, `browser/gemini`** (`llm/browser_bridge.py`). The pipeline already talks to every model through one interface, so it hands each prompt to this provider, which puts it in the visitor's queue (`hosted/bridge.py`) and waits for the page's answer. Every existing prompt is kept as it was.
+- **Speech to text through the bridge** (`transcription/browser.py`, the `browser` transcription backend). It sends the sound in parts to the page as audio prompts and builds the transcript from Gemini's phrases. The few pipeline changes for the web version (this backend, and the layout boxes reaching the render) sit behind the hosted switch.
+- **No local AI model** (`core/local_models.py`). In hosted mode every local model loader refuses to run, so a run can never fall back to one.
+- **Your layout reaches the render.** The boxes you place in the page's gaming layout picker go with the run, and FFmpeg stacks the facecam and the gameplay from them. A run with no boxes uses the whole game with a blurred background; the sample has its own saved layout.
 - **App Check on every request**, checked with Google's public keys (no service account, no secret). Clip playback uses a signed per-visitor link instead, because a `<video>` tag can't send headers.
 - **Visitors see only their own work**, which is deleted after 24 hours. An allow-list of routes; anything else is "Not part of the web demo."
-- **Uploads (up to 10 minutes) and a sample only.** No downloads from YouTube.
+- **Uploads only (up to 10 minutes), plus a ready-made sample.** Gaming videos only: every run uses the gaming layout.
 - **Limits:** one run at a time per visitor, a small queue, 30 AI Chat actions an hour (each tool AI Chat uses counts once, and one message often uses 2 to 4).
 - **Posting only after a click, and only for the owner.** A visitor's run can never post. The owner unlocks posting with a passphrase; the plan card's button then posts through WoopSocial.
 - **No HyperFrames animations on the web page.** The page offers no animation tools and the guard has no animation routes; the animations stay in the Clips Kitty desktop app. The server setup (`deploy/setup-lightsail.sh`) does not install HyperFrames or Node. The engine runs as its own system user, `ckengine`, which can read the code but not change it, and has no sudo rights.
@@ -92,8 +96,8 @@ All of them go through the bridge, so all are Gemini through Firebase AI Logic. 
 ## Privacy
 
 - Your video, its transcript and its clips stay on the engine and are deleted after 24 hours.
-- A prompt holds parts of the transcript. It goes only to your own page and, from there, to Gemini through Firebase AI Logic (on your device when it runs there).
-- The engine logs only each prompt's purpose, length, where it ran and how long it took, never the prompt or the answer.
+- A prompt holds parts of the transcript, or for speech to text a part of the video's sound. It goes only to your own page and, from there, to Gemini through Firebase AI Logic (on your device when it runs there; speech to text always in the cloud).
+- The engine logs only each prompt's purpose, length, where it ran and how long it took, never the prompt, the sound or the answer.
 
 ## Run it yourself
 
@@ -103,7 +107,7 @@ All of them go through the bridge, so all are Gemini through Firebase AI Logic. 
 
 ## What existed and what is new
 
-Clips Kitty is an existing open-source desktop app. Built between Nov 11 and Nov 30: the web version, the Gemini-in-your-browser provider, the hybrid on-device and cloud runner, the MCP server over HTTP, the AI Chat panel, HyperFrames animations (in the desktop app; the web page does not offer them) and the hosted setup. [docs/BUILT-NOV-11-30.md](BUILT-NOV-11-30.md) lists every change.
+Clips Kitty is an existing open-source desktop app. Built between Nov 11 and Nov 30: the web version, the Gemini-in-your-browser provider, speech to text with Gemini, the gaming layout picker on the web page, the hybrid on-device and cloud runner, the MCP server over HTTP, the AI Chat panel, HyperFrames animations (in the desktop app; the web page does not offer them) and the hosted setup. [docs/BUILT-NOV-11-30.md](BUILT-NOV-11-30.md) lists every change.
 
 ## Licence
 
