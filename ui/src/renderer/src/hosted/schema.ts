@@ -8,8 +8,8 @@
  *  Three shapes Gemini refuses are rewritten:
  *  - `type: ['string', 'null']` becomes `type: 'string', nullable: true`;
  *  - an enum on a non-string type is dropped (Gemini enums are strings);
- *  - an object with no properties (a free-form one, like add_animation's
- *    `variables`) becomes a string holding JSON, and its path is returned so
+ *  - an object with no properties (a free-form one, like queue_video's
+ *    `pipeline.settings`) becomes a string holding JSON, and its path is returned so
  *    the call's arguments can be turned back into an object
  *    (`decodeJsonArgs`). A tool with no arguments gets no `parameters`.
  *

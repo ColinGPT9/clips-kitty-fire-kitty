@@ -239,7 +239,35 @@ def test_the_try_examples_show_hyperframes_and_shorts():
     assert "t('Add a HyperFrames animation to my clip')" in examples
     assert "t('Publish my best Shorts, 5 a day')" in examples
     # The web version takes no links: there the first example uses the
-    # sample video instead (still three examples on screen).
+    # sample video instead.
     assert "hostedChat ? t('Make Shorts from the sample about the robberies') : t('Clip this stream: ')" in examples
     assert len(re.findall(r"\bt\('", examples)) == 5  # "Try:", three examples and the web one
     assert "onClick={() => setInput(example)}" in box
+
+
+def _examples(hosted: bool) -> list[str]:
+    """The Try examples the box shows, read from its source with the
+    hostedChat switch set one way or the other."""
+    box = _read("components/Assistant.tsx")
+    examples = box[box.index("{t('Try:')}"):box.index("].map((example)")]
+    examples = examples[examples.index("{[") + 2:]
+    examples = re.sub(r"//[^\n]*", "", examples)
+    # ...(hostedChat ? [] : [t('x')]) first, then hostedChat ? t('a') : t('b').
+    examples = re.sub(r"\.\.\.\(hostedChat \? \[([^\]]*)\] : \[([^\]]*)\]\)",
+                      lambda m: m.group(1) if hosted else m.group(2), examples)
+    examples = re.sub(r"hostedChat \? (t\('[^']*'\)) : (t\('[^']*'\))",
+                      lambda m: m.group(1) if hosted else m.group(2), examples)
+    assert "hostedChat" not in examples, examples
+    return re.findall(r"\bt\('([^']*)'\)", examples)
+
+
+def test_the_web_page_has_no_hyperframes_example():
+    hosted = _examples(hosted=True)
+    assert hosted == ["Make Shorts from the sample about the robberies", "Publish my best Shorts, 5 a day"]
+    assert not any("HyperFrames" in e or "animation" in e.lower() for e in hosted)
+
+
+def test_the_desktop_app_keeps_its_hyperframes_example():
+    assert _examples(hosted=False) == [
+        "Clip this stream: ", "Add a HyperFrames animation to my clip", "Publish my best Shorts, 5 a day",
+    ]

@@ -39,7 +39,11 @@ interface World {
 }
 
 /** `script` answers each sendMessage in turn. */
-function world(script: ChatResultLike[], opts: { toolText?: (name: string) => string; fail?: string } = {}): World {
+function world(
+  script: ChatResultLike[],
+  opts: { toolText?: (name: string) => string; fail?: string; extraTools?: McpTool[] } = {}
+): World {
+  const offered = [...(tools as McpTool[]), ...(opts.extraTools ?? [])]
   const w: World = { deps: undefined as unknown as BoxDeps, toolCalls: [], sentToModel: [], started: [], json: [] }
   const chat: ChatLike = {
     async sendMessage(request) {
@@ -51,10 +55,10 @@ function world(script: ChatResultLike[], opts: { toolText?: (name: string) => st
     model: 'gemini-3.5-flash-lite',
     brief: async () => ({ system: 'THE RULES' }),
     mcp: async () => ({
-      tools: tools as McpTool[],
+      tools: offered,
       mcp: {
         kind: 'sdk',
-        listTools: async () => tools as McpTool[],
+        listTools: async () => offered,
         callTool: async (name, args) => {
           w.toolCalls.push({ name, args })
           if (opts.fail === name) throw new Error('engine down')
@@ -140,13 +144,29 @@ test('a tool the web demo does not offer is refused in plain words', async () =>
   assert.deepEqual(w.toolCalls, [])
 })
 
+test('the HyperFrames tools are not offered, and a call to one is refused', async () => {
+  const w = world([said('', [{ name: 'add_animation', args: { clip_id: 1, block: 'title-card' } }]), said('Sorry.')])
+  const out = await runBox(w.deps, 'add a GG animation', [])
+  const offered = w.started[0].declarations.map((d) => d.name)
+  for (const name of ['hyperframes_catalog', 'hyperframes_guide', 'add_animation', 'remove_animations']) {
+    assert.ok(!offered.includes(name), name)
+  }
+  assert.equal(out.steps[0].result, NOT_IN_DEMO)
+  assert.deepEqual(w.toolCalls, [])
+})
+
 test('free-form arguments sent as JSON text reach the tool as objects', async () => {
-  const w = world([
-    said('', [{ name: 'add_animation', args: { clip_id: 4, block: 'title', variables: '{"name": "GG WP"}' } }]),
-    said('Added.')
-  ])
-  await runBox(w.deps, 'add a title', [])
-  assert.deepEqual(w.toolCalls[0].args, { clip_id: 4, block: 'title', variables: { name: 'GG WP' } })
+  const freeForm: McpTool = {
+    name: 'free_form',
+    description: 'A tool with a free-form object.',
+    inputSchema: { type: 'object', properties: { clip_id: { type: 'integer' }, variables: { type: 'object' } } }
+  } as McpTool
+  const w = world(
+    [said('', [{ name: 'free_form', args: { clip_id: 4, variables: '{"name": "GG WP"}' } }]), said('Done.')],
+    { extraTools: [freeForm] }
+  )
+  await runBox(w.deps, 'use it', [])
+  assert.deepEqual(w.toolCalls[0].args, { clip_id: 4, variables: { name: 'GG WP' } })
 })
 
 test('a failing tool is news, not a crash; long results are cut', async () => {

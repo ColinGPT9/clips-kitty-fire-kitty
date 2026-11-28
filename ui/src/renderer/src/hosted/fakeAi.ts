@@ -74,11 +74,6 @@ export function fakeFromSchema(schema: unknown, prompt: string, key = ''): unkno
   }
 }
 
-const FAKE_ANIMATION =
-  '<!doctype html><html><body style="margin:0;background:transparent">' +
-  '<div style="font:700 40px sans-serif;color:#ff7a1a;text-align:center;margin-top:40%">Clips Kitty Fire Kitty</div>' +
-  '</body></html>'
-
 /** A bridge prompt answered from canned rules, with a believable badge. */
 export async function fakeRunPrompt(p: BridgePrompt): Promise<BridgeAnswer> {
   const started = Date.now()
@@ -86,7 +81,6 @@ export async function fakeRunPrompt(p: BridgePrompt): Promise<BridgeAnswer> {
   const reason = chooseCloudReason(p, true, status, BUDGET)
   let text: string
   if (p.kind === 'json') text = JSON.stringify(fakeFromSchema(p.schema ?? { type: 'object' }, p.prompt))
-  else if (/animation|html/i.test(`${p.purpose} ${p.prompt.slice(0, 400)}`)) text = FAKE_ANIMATION
   else text = 'OK'
   return {
     text,
@@ -108,15 +102,15 @@ function reply(text: string, calls: { name: string; args: Json }[] = []): ChatRe
   }
 }
 
-/** A chat that knows three requests: make Shorts from the sample, post the
- *  clips, add an animation. Anything else gets a plain answer. */
+/** A chat that knows two requests: make Shorts from the sample, and post the
+ *  clips. Anything else gets a plain answer. */
 export function fakeStartChat(opts: {
   system: string
   declarations: ToolDeclaration[]
   history: GeminiContent[]
 }): ChatLike {
   const can = new Set(opts.declarations.map((d) => d.name))
-  let intent: 'sample' | 'post' | 'animation' | '' = ''
+  let intent: 'sample' | 'post' | '' = ''
   let step = 0
   return {
     async sendMessage(request) {
@@ -128,9 +122,9 @@ export function fakeStartChat(opts: {
           intent = 'post'
           return reply('', [{ name: 'list_videos', args: {} }])
         }
-        if (/animation|title card/.test(text) && can.has('hyperframes_catalog')) {
-          intent = 'animation'
-          return reply('', [{ name: 'hyperframes_catalog', args: {} }])
+        if (/animation|hyperframes/.test(text)) {
+          intent = ''
+          return reply('The web demo has no animations. They are in the Clips Kitty desktop app.')
         }
         if (/sample|make shorts|clip/.test(text) && can.has('queue_video')) {
           intent = 'sample'
@@ -160,7 +154,6 @@ export function fakeStartChat(opts: {
         return reply('I queued the sample. The clips show here when they are ready.')
       }
       if (intent === 'post') return reply('Here is the plan. Nothing is posted until the owner presses the button.')
-      if (intent === 'animation') return reply('Those are the animations I can add to a clip.')
       return reply('Done.')
     }
   }

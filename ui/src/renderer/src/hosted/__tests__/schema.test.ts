@@ -76,12 +76,30 @@ test('every offered tool becomes a valid function declaration', () => {
     }
   }
   // Tools with nothing to pass get no parameters at all.
-  for (const name of ['list_videos', 'queue_status', 'woopsocial_status', 'hyperframes_guide']) {
+  for (const name of ['list_videos', 'queue_status', 'woopsocial_status']) {
     assert.equal(declarations.find((d) => d.name === name)?.parameters, undefined, name)
   }
-  // add_animation's free-form variables travel as JSON text.
-  assert.deepEqual(jsonPaths.add_animation, ['variables'])
-  const vars = declarations.find((d) => d.name === 'add_animation')!.parameters!.properties!.variables
+  // queue_video's free-form pipeline settings travel as JSON text.
+  assert.ok(jsonPaths.queue_video?.includes('pipeline.settings'), JSON.stringify(jsonPaths.queue_video))
+})
+
+test('the web demo offers no HyperFrames tools', () => {
+  const names = (tools as { name: string }[]).map((t) => t.name)
+  for (const name of ['hyperframes_catalog', 'hyperframes_guide', 'add_animation', 'remove_animations']) {
+    assert.ok(!names.includes(name), name)
+  }
+})
+
+test('a free-form object argument becomes JSON text', () => {
+  const { declarations, jsonPaths } = toolDeclarations([
+    {
+      name: 'free_form',
+      description: 'A tool with a free-form object.',
+      inputSchema: { type: 'object', properties: { clip_id: { type: 'integer' }, variables: { type: 'object' } } }
+    }
+  ])
+  assert.deepEqual(jsonPaths.free_form, ['variables'])
+  const vars = declarations[0].parameters!.properties!.variables
   assert.equal(vars.type, 'string')
   assert.match(vars.description ?? '', /JSON text/)
 })

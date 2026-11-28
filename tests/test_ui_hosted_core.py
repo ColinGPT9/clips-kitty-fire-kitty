@@ -25,7 +25,6 @@ FIXTURES = HOSTED / "__tests__"
 OFFERED = {
     "list_videos", "list_clips", "job_status", "queue_status", "queue_video", "clip_captions",
     "set_clip_text", "clip_posts", "publish_status", "woopsocial_status", "schedule_clips_plan",
-    "hyperframes_catalog", "hyperframes_guide", "add_animation", "remove_animations",
 }
 
 

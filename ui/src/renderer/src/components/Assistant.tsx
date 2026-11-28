@@ -446,9 +446,10 @@ export default function Assistant({
               // HyperFrames animations and posting Shorts. Three, so they
               // stay one or two short rows in the panel.
               // The web version takes no links: its first example uses the
-              // sample video instead.
+              // sample video instead. It offers no animations either, so
+              // the HyperFrames example is the desktop app's only.
               hostedChat ? t('Make Shorts from the sample about the robberies') : t('Clip this stream: '),
-              t('Add a HyperFrames animation to my clip'),
+              ...(hostedChat ? [] : [t('Add a HyperFrames animation to my clip')]),
               t('Publish my best Shorts, 5 a day')
             ].map((example) => (
               <button

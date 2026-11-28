@@ -19,7 +19,6 @@ const SESSION = {
     upload_max_minutes: 6,
     uploads_per_day_per_ip: 3,
     runs_per_day: 3,
-    animations_per_day: 5,
     box_messages_per_hour: 30
   },
   source_url: 'https://github.com/ColinGPT9/clips-kitty-fire-kitty',
