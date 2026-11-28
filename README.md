@@ -6,6 +6,8 @@
 
 **Clips Kitty Fire Kitty turns a long video into Shorts with Gemini, on your own computer when it can.**
 
+Shorts from a long video in a browser tab, with no install, no account and no per-minute bill.
+
 **Try it in Chrome: <link to come>**
 
 </div>
@@ -31,23 +33,16 @@
   </picture>
 </a>
 
-[![Latest release](https://badgen.net/github/tag/ColinGPT9/clips-studio?label=release)](https://github.com/ColinGPT9/clips-studio/releases)
-[![Downloads](https://img.shields.io/github/downloads/ColinGPT9/clips-studio/total?label=downloads)](https://github.com/ColinGPT9/clips-studio/releases)
-[![Licence](https://img.shields.io/github/license/ColinGPT9/clips-studio)](LICENSE)
-[![Stars](https://badgen.net/github/stars/ColinGPT9/clips-studio?label=stars)](https://github.com/ColinGPT9/clips-studio/stargazers)
-[![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen)](https://github.com/ColinGPT9/clips-studio)
+[![Open source](https://img.shields.io/badge/open%20source-yes-brightgreen)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](CONTRIBUTING.md)
 [![Docker](https://img.shields.io/badge/docker-compose%20up-2496ED?logo=docker&logoColor=white)](docs/DOCKER.md)
 [![ColinGPT9/clips-studio MCP server](https://glama.ai/mcp/servers/ColinGPT9/clips-studio/badges/score.svg)](https://glama.ai/mcp/servers/ColinGPT9/clips-studio)
-[![Last commit](https://img.shields.io/github/last-commit/ColinGPT9/clips-studio)](https://github.com/ColinGPT9/clips-studio/commits/main)
 
 <a href="https://youtu.be/BVlAzSWb-d8"><img src="docs/demo/clips-kitty-gta6-setup-guide.gif" alt="Watch the Clips Kitty setup guide on YouTube: turn a gaming stream into a captioned vertical clip" width="100%"></a>
 
 <a href="https://youtu.be/g1dMqrq-YaI"><img src="https://github.com/user-attachments/assets/2a1bdd85-723e-46d6-b74b-00579c71b6a7" alt="Clips Kitty turning an NBA broadcast into a 9:16 clip that follows the ball" width="100%"></a>
 
 ### Star and share Clips Kitty ⭐ Goal: 700
-
-[![Stars so far](https://badgen.net/github/stars/ColinGPT9/clips-studio?label=stars%20so%20far&color=0969da&scale=1.6)](https://github.com/ColinGPT9/clips-studio/stargazers) **of 700**
 
 **Please star the repo and share it.** It costs you nothing, and there is no
 marketing budget behind this, so word of mouth is the only way the next small
@@ -163,7 +158,7 @@ yourself. Clips Kitty is also free, and that first pass is the part it does for 
 graphics card, you clip occasionally, or you need to work from a phone. Clips Kitty is
 built for clipping at volume on hardware you already own.
 
-**[Full comparison of all seven, with what each one is best at](https://colingpt9.github.io/clips-studio/alternatives.html)**
+**[Full comparison of all seven, with what each one is best at](site/alternatives.html)**
 
 <sub>Prices checked on each company's own pricing page, 17 September 2026. CapCut
 publishes no pricing page we could read, so no price is quoted for it. Plans change; this
@@ -776,7 +771,7 @@ there, step by step, to a plugin installed in Clips Kitty and listed in its Mark
 The [Signals cookbook](docs/developers/signals-cookbook.md) has recipes for reading a
 game's video, the [SDK reference](docs/developers/sdk.md) has every command and call,
 and the [developer docs](docs/developers/README.md) have everything else. The website's
-[Clips Kitty SDK](https://colingpt9.github.io/clips-studio/developers.html) page is the
+[Clips Kitty SDK](site/developers.html) page is the
 short version.
 
 ## Build on it
@@ -855,11 +850,11 @@ key, which the MCP client never sees). An agent skill for clients that support t
 
 ### Built with Clips Kitty
 
-Projects that run on this API are listed in **[Awesome Clips Kitty](https://github.com/ColinGPT9/awesome-clips-kitty)**,
+Projects that run on this API are listed in **Awesome Clips Kitty**,
 the list of pipelines, plugins, integrations, apps and tools built with Clips Kitty. The
-first is the [Clips Kitty OBS Plugin](https://github.com/ColinGPT9/clips-kitty-obs-plugin),
+first is the Clips Kitty OBS Plugin,
 an OBS Studio dock that hands your stream to Clips Kitty after it ends. Built one?
-Add it with a pull request ([how](https://github.com/ColinGPT9/awesome-clips-kitty/blob/main/CONTRIBUTING.md)), and give your
+Add it with a pull request, and give your
 repository the `clips-kitty` topic.
 
 ## Architecture
@@ -893,7 +888,7 @@ Packaging and release documentation:
   video, store anything, or talk to the desktop app
 - **[docs/DOCKER.md](docs/DOCKER.md)**: running the engine without installing
   Python, FFmpeg and PyTorch yourself
-- **[PRIVACY](https://colingpt9.github.io/clips-studio/privacy.html)**: what the
+- **[PRIVACY](site/privacy.html)**: what the
   app stores and what can leave your machine (short answer: nothing, unless you
   submit a bug report)
 
@@ -955,7 +950,7 @@ Three parts are licensed separately, so that building on Clips Kitty stays easy:
 | Clips Kitty (the app, its engine, this repository) | AGPL-3.0-or-later |
 | The plugin SDK, [`sdk/python/`](sdk/python/) | MIT ([sdk/python/LICENSE](sdk/python/LICENSE)) |
 | The example plugins, [`examples/pipelines/scene-cut-highlights/`](examples/pipelines/scene-cut-highlights/) and [`examples/pipelines/keyword-rater/`](examples/pipelines/keyword-rater/) | MIT |
-| The copy of the Awesome Clips Kitty list that ships with the app, `plugins/catalog_index.json` (the list is [its own repository](https://github.com/ColinGPT9/awesome-clips-kitty)) | CC0-1.0 |
+| The copy of the Awesome Clips Kitty list that ships with the app, `plugins/catalog_index.json` (the list is its own repository) | CC0-1.0 |
 
 Plugins, pipelines and apps made by other people keep whatever licence their authors
 chose; the Marketplace shows it on every listing. Using the SDK does not put a

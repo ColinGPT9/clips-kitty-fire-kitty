@@ -31,8 +31,8 @@
  "operatingSystem": "Windows",
  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
- "url": "https://colingpt9.github.io/clips-studio/",
- "sameAs": ["https://github.com/ColinGPT9/clips-studio", "@REPO_URL@"]}
+ "url": "https://apps.microsoft.com/detail/9NB6XT7DSQZZ",
+ "sameAs": ["@REPO_URL@"]}
 </script>
 <style>
   :root { color-scheme: dark; }
@@ -49,8 +49,7 @@
   <h1>The Clips Kitty Fire Kitty web demo has ended</h1>
   <p>Thank you for trying it during #BuildHybridAI.</p>
   <p>Clips Kitty Fire Kitty was the web version of Clips Kitty, the free, open-source app that turns long videos into Shorts.</p>
-  <p><a href="https://colingpt9.github.io/clips-studio/">Get the free Clips Kitty desktop app</a>
-     (source: <a href="https://github.com/ColinGPT9/clips-studio">github.com/ColinGPT9/clips-studio</a>)</p>
+  <p><a href="https://apps.microsoft.com/detail/9NB6XT7DSQZZ">Get the free Clips Kitty desktop app</a></p>
   <p>The code of Clips Kitty Fire Kitty (AGPL-3.0): <a href="@REPO_URL@">@REPO_URL@</a></p>
 </main>
 </body>
