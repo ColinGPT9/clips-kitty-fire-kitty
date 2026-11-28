@@ -38,7 +38,11 @@ Environment=PYTHONUTF8=1
 ExecStart=@REPO@/.venv/bin/python main.py --config /var/lib/clips-kitty-fire-kitty/settings.yaml serve --host 127.0.0.1 --port 8765
 Restart=always
 RestartSec=5
-MemoryMax=14G
+# The $24 Lightsail plan has 4 GB. FFmpeg runs in this unit too, so these cap
+# the whole engine: a runaway job stops the engine (Restart=always brings it
+# back), never sshd or Caddy. MemoryHigh slows it down before that.
+MemoryHigh=2600M
+MemoryMax=3G
 Nice=5
 # New files are the engine's alone.
 UMask=0077

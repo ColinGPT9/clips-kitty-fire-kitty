@@ -74,8 +74,24 @@ if [ "${FK_SETUP_PULLED:-}" != 1 ] && [ -d "$REPO/.git" ]; then
 	fi
 fi
 [ -f "$REPO/deploy/hosted-settings.yaml" ] || fail "deploy/hosted-settings.yaml is missing from the repo"
+[ -f "$REPO/deploy/requirements-hosted.txt" ] || fail "deploy/requirements-hosted.txt is missing from the repo"
 
-# ---- 1. system packages ------------------------------------------------------
+# ---- 1. a 2 GB swap file -----------------------------------------------------
+# The 4 GB plan with no models should almost never touch it. It is insurance
+# against a pip peak or an odd source file. Swappiness 10 keeps it that way.
+# Safe to run again: each part checks first.
+say "Adding a 2 GB swap file"
+if [ ! -f /swapfile ]; then
+	fallocate -l 2G /swapfile || dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
+	chmod 600 /swapfile
+	mkswap /swapfile >/dev/null
+fi
+swapon --show=NAME --noheadings | grep -qx /swapfile || swapon /swapfile
+grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >>/etc/fstab
+printf 'vm.swappiness=10\n' >/etc/sysctl.d/99-clips-kitty.conf
+sysctl -q -w vm.swappiness=10
+
+# ---- 2. system packages ------------------------------------------------------
 say "Installing system packages (a few minutes)"
 export DEBIAN_FRONTEND=noninteractive
 apt-get "${APT_WAIT[@]}" update -q
@@ -85,7 +101,7 @@ apt-get "${APT_WAIT[@]}" install -y -q \
 	python3 python3-venv python3-dev build-essential caddy curl ca-certificates git acl \
 	xz-utils fonts-dejavu-core libgl1 libglib2.0-0t64
 
-# ---- 2. FFmpeg 8.1, pinned by sha256 -----------------------------------------
+# ---- 3. FFmpeg 8.1, pinned by sha256 -----------------------------------------
 if [ ! -x "/opt/$FFMPEG_NAME/bin/ffmpeg" ]; then
 	say "Installing FFmpeg ($FFMPEG_NAME)"
 	tmp="$(mktemp -d)"
@@ -99,15 +115,15 @@ ln -sfn "/opt/$FFMPEG_NAME" /opt/ffmpeg
 ffmpeg_version="$(/opt/ffmpeg/bin/ffmpeg -hide_banner -version)"
 [[ "$ffmpeg_version" == "ffmpeg version n8.1"* ]] || fail "FFmpeg in /opt/ffmpeg is not 8.1"
 
-# ---- 3. the engine user ------------------------------------------------------
+# ---- 4. the engine user ------------------------------------------------------
 say "Making the engine user ($ENGINE_USER)"
 id -u "$ENGINE_USER" >/dev/null 2>&1 ||
 	useradd --system --user-group --no-create-home --home-dir "$ENGINE_HOME" \
 		--shell /usr/sbin/nologin "$ENGINE_USER"
-# Its home holds only caches (Ultralytics' settings, Numba and the like).
+# Its home holds only small caches, never a model (step 7 checks).
 install -d -o "$ENGINE_USER" -g "$ENGINE_USER" -m 0700 "$ENGINE_HOME"
 
-# ---- 4. the data folder ------------------------------------------------------
+# ---- 5. the data folder ------------------------------------------------------
 # The engine's alone: everything it writes is 0600/0700 (UMask).
 if [ -d "$DATA" ]; then
 	# Files an older version left owned by the login user become the engine's.
@@ -117,29 +133,35 @@ fi
 install -d -o "$ENGINE_USER" -g "$ENGINE_USER" -m 0700 "$DATA" "$DATA/tmp" "$DATA/samples"
 install -o "$ENGINE_USER" -g "$ENGINE_USER" -m 0600 "$REPO/deploy/hosted-settings.yaml" "$DATA/settings.yaml"
 
-# ---- 5. Python packages ------------------------------------------------------
-say "Installing the Python packages (several minutes)"
+# ---- 6. Python packages ------------------------------------------------------
+say "Installing the Python packages (a few minutes)"
 [ -x "$REPO/.venv/bin/python" ] || as_user python3 -m venv "$REPO/.venv"
-# CPU PyTorch first, as the Dockerfile does, so nothing pulls CUDA wheels.
-as_user "$REPO/.venv/bin/pip" install -q --index-url https://download.pytorch.org/whl/cpu torch torchvision
-as_user "$REPO/.venv/bin/pip" install -q -r "$REPO/requirements.txt"
-as_user "$REPO/.venv/bin/python" -c "import jwt" || fail "PyJWT is missing from requirements.txt"
+# The server's own list: no AI model and no package that carries one. Every
+# AI step runs in Gemini through Firebase AI Logic, in the visitor's tab.
+as_user "$REPO/.venv/bin/pip" install -q -r "$REPO/deploy/requirements-hosted.txt"
+as_user "$REPO/.venv/bin/python" -c "import jwt" || fail "PyJWT is missing from deploy/requirements-hosted.txt"
 
-# ---- 6. the perception models (no Ollama) ------------------------------------
-say "Fetching the models (Whisper, TalkNet, PANNs, the voice models, YOLOv8)"
-(
-	cd "$REPO"
-	as_user .venv/bin/python scripts/fetch_whisper.py
-	as_user .venv/bin/python scripts/fetch_asd_model.py
-	as_user .venv/bin/python scripts/fetch_panns.py
-	as_user .venv/bin/python scripts/fetch_voice_model.py
-	# Ultralytics saves a bare weights name next to the working folder, the
-	# repo root, where core/binaries.py yolo_weights() looks.
-	as_user .venv/bin/python -c "from ultralytics import YOLO; YOLO('yolov8n-pose.pt'); YOLO('yolov8n.pt')"
-	# RapidOCR's models ship inside its wheel (requirements.txt).
-)
+# ---- 7. no AI model on this server -------------------------------------------
+say "Making sure no AI model is on this server"
+# A server set up by an older version of this script has model files and
+# model packages: remove them. On a new server there is nothing to remove.
+rm -rf "$REPO/models" "$REPO/vendor/whisper" "$REPO"/yolov8n*.pt \
+	"$ENGINE_HOME/.cache/huggingface" "$ENGINE_HOME/.cache/torch" "$DATA/voices"
+as_user "$REPO/.venv/bin/pip" uninstall -y -q \
+	torch torchvision faster-whisper ctranslate2 nvidia-cublas-cu12 ultralytics ultralytics-thop \
+	rapidocr-onnxruntime onnxruntime piper-tts python_speech_features nvidia-ml-py 2>/dev/null || true
+# OpenCV's wheel carries Haar cascade face models. The engine does not use
+# them in hosted mode; delete them so the server holds none.
+rm -f "$REPO"/.venv/lib/python3*/site-packages/cv2/data/haarcascade_*.xml
+# The check: any model file left stops the setup. A .pth or .model file under
+# 64 KB is not a model (Python's own path files end in .pth).
+models="$(find "$REPO" "$ENGINE_HOME" "$DATA" \( -name '*.onnx' -o -name '*.pt' -o -name '*.safetensors' \
+	-o -name 'haarcascade_*.xml' -o -name 'model.bin' -o -name '*.tflite' -o -name '*.gguf' \
+	-o \( -name '*.pth' -size +64k \) -o \( -name '*.model' -size +64k \) \) -print 2>/dev/null || true)"
+[ -z "$models" ] || fail "model files are still on the server: $models"
+echo "No AI model is installed on this server."
 
-# ---- 7. the engine may read the code, not change it --------------------------
+# ---- 8. the engine may read the code, not change it --------------------------
 say "Letting $ENGINE_USER read the code"
 # Read for everyone, write for nobody but the login user. The repo and its
 # venv are the login user's; the engine runs from them as $ENGINE_USER.
@@ -158,7 +180,7 @@ sudo -u "$ENGINE_USER" test -x "$REPO/.venv/bin/python" ||
 ! sudo -u "$ENGINE_USER" test -w "$REPO/main.py" ||
 	fail "$ENGINE_USER can change $REPO/main.py; it should only read it"
 
-# ---- 8. the env files (made once, never printed) -----------------------------
+# ---- 9. the env files (made once, never printed) -----------------------------
 if [ ! -f "$ENV_FILE" ]; then
 	(umask 077 && printf 'CK_INTERNAL_NOTE=\n' >"$ENV_FILE")
 fi
@@ -167,8 +189,14 @@ chmod 0600 "$ENV_FILE"
 [ -f "$PUBLIC_ENV" ] || printf '# The finished example everyone may open: video ids, comma separated.\nCK_PUBLIC_VIDEO_IDS=\n' >"$PUBLIC_ENV"
 chmod 0644 "$PUBLIC_ENV"
 
-# ---- 9. the engine's service -------------------------------------------------
+# ---- 10. the engine's service -------------------------------------------------
 say "Starting the engine"
+# The engine must start with only the server's packages: try its imports
+# first, as its own user, so a missing package stops here with a clear line.
+(cd "$REPO" && sudo -u "$ENGINE_USER" env HOME="$ENGINE_HOME" CLIPS_KITTY_HOSTED=1 \
+	CLIPS_STUDIO_DATA_DIR="$DATA" TMPDIR="$DATA/tmp" \
+	.venv/bin/python -c "import main; from server.api import create_app") ||
+	fail "the engine can't start with deploy/requirements-hosted.txt (see the error above)"
 ref="$(as_user git -C "$REPO" describe --tags --exact-match 2>/dev/null || as_user git -C "$REPO" rev-parse HEAD)"
 SOURCE_URL="https://github.com/ColinGPT9/clips-kitty-fire-kitty/tree/$ref"
 sed -e "s|@USER@|$ENGINE_USER|g" -e "s|@HOME@|$ENGINE_HOME|g" -e "s|@REPO@|$REPO|g" -e "s|@DOMAIN@|$DOMAIN|g" \
@@ -180,7 +208,7 @@ systemctl daemon-reload
 systemctl enable clips-kitty-fire-kitty.service >/dev/null
 systemctl restart clips-kitty-fire-kitty.service
 
-# ---- 10. HTTPS (Caddy) -------------------------------------------------------
+# ---- 11. HTTPS (Caddy) -------------------------------------------------------
 say "Setting up HTTPS for $DOMAIN"
 [ -f /etc/caddy/Caddyfile.before-clips-kitty-fire-kitty ] || cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-clips-kitty-fire-kitty 2>/dev/null || true
 sed -e "s|@DOMAIN@|$DOMAIN|g" "$REPO/deploy/Caddyfile.template" >/etc/caddy/Caddyfile
@@ -188,7 +216,7 @@ caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null || f
 systemctl enable caddy >/dev/null
 systemctl restart caddy
 
-# ---- 11. wait for the engine, then for HTTPS ---------------------------------
+# ---- 12. wait for the engine, then for HTTPS ---------------------------------
 say "Waiting for the engine"
 # Any HTTP answer means it is up (in hosted mode it asks for App Check).
 up=0

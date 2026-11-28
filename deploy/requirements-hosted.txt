@@ -1,0 +1,38 @@
+# Clips Kitty Fire Kitty's server only (deploy/setup-lightsail.sh). The desktop
+# app installs requirements.txt; this file never replaces it.
+#
+# It is requirements.txt without any local AI model or the packages that
+# carry one: no torch, torchvision, faster-whisper, ultralytics,
+# rapidocr-onnxruntime, onnxruntime, piper-tts or python_speech_features,
+# and no nvidia-cublas-cu12 or nvidia-ml-py (the server has no GPU). Every AI
+# step of the web version runs in Gemini through Firebase AI Logic, in the
+# visitor's tab. tests/test_hosted_deploy.py checks the two files agree.
+#
+# Same version ranges as requirements.txt: change them there first.
+
+# Imported when the engine starts (core/scheduler.py, sources/). Not an AI
+# model, and never called on this server: the web version takes uploads only.
+yt-dlp>=2026.8.19
+yt-dlp-ejs==0.8.0
+
+# Frames, panel edges and motion: plain image arithmetic, no model.
+# setup-lightsail.sh deletes the Haar cascade files this wheel carries.
+opencv-python>=4.14.0.94,<5
+
+# ---- API server ------------------------------------------------------------
+fastapi>=0.141.1,<1
+uvicorn[standard]>=0.52.4,<1
+
+# ---- everything else -------------------------------------------------------
+requests>=2.34.2,<3
+keyring>=25.6,<26 ; sys_platform != "win32"
+websockets>=14,<17
+cryptography>=48,<49
+defusedxml>=0.7.1,<1
+PyYAML>=6.0.3,<7
+google-api-python-client>=2.198.0,<3
+google-auth-oauthlib>=1.4.0,<2
+curl_cffi>=0.15.0,<0.16
+psutil>=5.9.8,<6
+# Firebase App Check tokens (hosted/appcheck.py).
+PyJWT[crypto]==2.15.1

@@ -7,6 +7,7 @@ owner's runbook steps.
 """
 
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -193,6 +194,139 @@ def test_teardown_removes_the_debug_token_and_the_key():
     after = RUNBOOK.split("## After judging", 1)[1]
     assert "Manage debug tokens" in after and "delete every token" in after
     assert "revoke the API key" in after
+
+
+# ---- no AI model on the server ------------------------------------------------
+
+HOSTED_REQS = DEPLOY / "requirements-hosted.txt"
+# requirements.txt entries the server leaves out: local AI models, the packages
+# that carry one, and GPU-only packages. yt-dlp stays (imported at start-up,
+# never called: the web version takes uploads only).
+EXCLUDED = {"faster-whisper", "nvidia-cublas-cu12", "ultralytics", "rapidocr-onnxruntime",
+            "onnxruntime", "piper-tts", "python-speech-features", "nvidia-ml-py"}
+NEVER_ON_SERVER = EXCLUDED | {"torch", "torchvision"}
+
+
+def _requirements(path: Path) -> dict[str, str]:
+    """{normalised name: the whole requirement line} for every requirement in a file."""
+    out = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        name = re.match(r"[A-Za-z0-9_.-]+", line).group(0)
+        out[re.sub(r"[-_.]+", "-", name).lower()] = re.sub(r"\s+", " ", line)
+    return out
+
+
+def _setup_step(number: int) -> str:
+    return re.search(rf"^# ---- {number}\. .*?(?=^# ---- \d+\. |\Z)", SETUP, re.M | re.S).group(0)
+
+
+def test_hosted_requirements_are_the_desktop_ones_without_models():
+    desktop = _requirements(ROOT / "requirements.txt")
+    hosted = _requirements(HOSTED_REQS)
+    assert not set(hosted) & NEVER_ON_SERVER, set(hosted) & NEVER_ON_SERVER
+    # Every name it leaves out is a real desktop entry (no typo hides one).
+    assert EXCLUDED <= set(desktop)
+    # Same lines as the desktop file, and nothing else left out.
+    assert hosted == {k: v for k, v in desktop.items() if k not in EXCLUDED}
+    for kept in ("yt-dlp", "yt-dlp-ejs", "opencv-python", "fastapi", "uvicorn", "pyyaml", "pyjwt"):
+        assert kept in hosted, kept
+
+
+def test_setup_installs_only_the_hosted_requirements():
+    assert '-r "$REPO/deploy/requirements-hosted.txt"' in SETUP
+    assert "requirements.txt\"" not in SETUP.replace("requirements-hosted.txt\"", "")
+    # No fetch script runs (a comment may name the desktop's FFmpeg one).
+    assert not re.search(r"^[^#\n]*fetch_", SETUP, re.M)
+    assert "download.pytorch.org" not in SETUP and "YOLO(" not in SETUP
+    for line in re.findall(r'^.*pip" install .*$', SETUP, re.M):
+        assert "torch" not in line and "ultralytics" not in line, line
+
+
+def test_setup_removes_model_packages_and_files_left_from_an_older_server():
+    step = _setup_step(7)
+    uninstall = re.search(r'pip" uninstall -y -q \\\n(.*?)2>/dev/null', step, re.S).group(1)
+    names = {re.sub(r"[-_.]+", "-", n).lower() for n in uninstall.replace("\\", " ").split()}
+    assert NEVER_ON_SERVER <= names, NEVER_ON_SERVER - names
+    assert "yt-dlp" not in names
+    for path in ('"$REPO/models"', '"$REPO/vendor/whisper"', '"$REPO"/yolov8n*.pt',
+                 '"$ENGINE_HOME/.cache/huggingface"'):
+        assert path in step, path
+    assert 'rm -f "$REPO"/.venv/lib/python3*/site-packages/cv2/data/haarcascade_*.xml' in step
+
+
+def test_setup_stops_if_any_model_file_is_left():
+    step = _setup_step(7)
+    assert 'find "$REPO" "$ENGINE_HOME" "$DATA"' in step
+    for pattern in ("'*.onnx'", "'*.pt'", "'*.pth'", "'*.safetensors'", "'haarcascade_*.xml'",
+                    "'model.bin'"):
+        assert pattern in step, pattern
+    assert '[ -z "$models" ] || fail' in step
+    assert step.rstrip().endswith('echo "No AI model is installed on this server."')
+    # The check comes after the install and the clean-up, before the engine starts.
+    assert SETUP.index("requirements-hosted.txt\"\n") < SETUP.index("find \"$REPO\"") \
+        < SETUP.index("systemctl restart clips-kitty-fire-kitty.service")
+
+
+def test_setup_adds_a_two_gigabyte_swap_file_once():
+    step = _setup_step(1)
+    assert "swap" in step.splitlines()[0]
+    assert "[ ! -f /swapfile ]" in step and "fallocate -l 2G /swapfile" in step
+    assert "chmod 600 /swapfile" in step and "mkswap /swapfile" in step
+    assert "grep -q '^/swapfile ' /etc/fstab ||" in step
+    assert "vm.swappiness=10" in step and "/etc/sysctl.d/99-clips-kitty.conf" in step
+
+
+def test_setup_tries_the_engine_imports_before_waiting_for_it():
+    check = 'python -c "import main; from server.api import create_app"'
+    assert check in SETUP
+    assert SETUP.index(check) < SETUP.index("systemctl restart clips-kitty-fire-kitty.service") \
+        < SETUP.index("http://127.0.0.1:8765/health")
+
+
+def test_unit_caps_memory_for_the_four_gigabyte_plan():
+    assert re.search(r"^MemoryMax=3G$", UNIT, re.M)
+    assert re.search(r"^MemoryHigh=2600M$", UNIT, re.M)
+    assert re.search(r"^Restart=always$", UNIT, re.M)
+    assert "MemoryMax=14G" not in UNIT
+
+
+def test_runbook_names_the_four_gigabyte_plan_and_no_model_download():
+    plan = RUNBOOK.split("### 5. Make the Lightsail server", 1)[1].split("\n### ", 1)[0]
+    assert "**$24 a month** plan (4 GB memory, 2 vCPUs)" in plan
+    assert "about $14 until judging ends on Dec 16" in plan
+    assert "$84" not in RUNBOOK and "16 GB" not in RUNBOOK
+    assert "downloads no AI models" in RUNBOOK
+    for word in ("Whisper", "YOLO", "TalkNet", "yt-dlp", "—"):
+        assert word not in RUNBOOK, word
+
+
+def test_engine_imports_without_any_model_package(tmp_path):
+    # The engine's start-up imports must not need a package the server leaves out.
+    for mod in ("fastapi", "cv2", "yaml", "yt_dlp", "numpy"):
+        pytest.importorskip(mod)
+    blocked = ["torch", "torchvision", "faster_whisper", "ctranslate2", "ultralytics",
+               "rapidocr_onnxruntime", "onnxruntime", "piper", "python_speech_features", "pynvml"]
+    code = (
+        "import sys, importlib.abc\n"
+        f"BLOCKED = {blocked!r}\n"
+        "class Block(importlib.abc.MetaPathFinder):\n"
+        "    def find_spec(self, name, path=None, target=None):\n"
+        "        if name.split('.')[0] in BLOCKED:\n"
+        "            raise ImportError('not on the server: ' + name)\n"
+        "sys.meta_path.insert(0, Block())\n"
+        "import main\n"
+        "from server.api import create_app\n"
+        "loaded = sorted(m for m in sys.modules if m.split('.')[0] in BLOCKED)\n"
+        "assert not loaded, loaded\n"
+        "print('ok')\n"
+    )
+    env = {**os.environ, "CLIPS_KITTY_HOSTED": "1", "CLIPS_STUDIO_DATA_DIR": str(tmp_path)}
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True,
+                       env=env, timeout=300)
+    assert r.returncode == 0 and r.stdout.strip().endswith("ok"), r.stderr[-2000:]
 
 
 # ---- shell syntax (where bash is installed) -----------------------------------
