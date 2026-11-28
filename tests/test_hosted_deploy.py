@@ -299,7 +299,7 @@ def test_runbook_names_the_four_gigabyte_plan_and_no_model_download():
     assert "about $14 until judging ends on Dec 16" in plan
     assert "$84" not in RUNBOOK and "16 GB" not in RUNBOOK
     assert "downloads no AI models" in RUNBOOK
-    for word in ("Whisper", "YOLO", "TalkNet", "yt-dlp", "—"):
+    for word in ("Whisper", "YOLO", "TalkNet", "yt-dlp", chr(0x2014)):
         assert word not in RUNBOOK, word
 
 
