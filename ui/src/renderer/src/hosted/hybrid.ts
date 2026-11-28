@@ -9,7 +9,8 @@
  *  2. On the device, a PREFER_ON_DEVICE model with the schema as
  *     responseConstraint and the system line as an initial prompt (the device
  *     reads neither systemInstruction nor responseSchema). One instance per
- *     schema, since those options are fixed per instance.
+ *     schema, since those options are fixed per instance. The device's
+ *     schema asks for every item the prompt lists (deviceSchema.ts).
  *  3. Our own cloud retry: PREFER_ON_DEVICE does not fall back when the
  *     device call itself throws, so an error goes to an ONLY_IN_CLOUD model.
  *  4. The race: if the device has not answered in device_race_s, the cloud is
@@ -28,6 +29,7 @@ import {
 } from 'firebase/ai'
 import { firebaseReady, type HybridSettings } from './firebase'
 import { toFirebaseSchema } from './schema'
+import { deviceSchema } from './deviceSchema'
 
 /** One prompt from GET /hosted/prompts/next. */
 export interface BridgePrompt {
@@ -192,8 +194,16 @@ export async function runPromptWith(deps: HybridDeps, p: BridgePrompt): Promise<
     ms: Math.max(0, Math.round(deps.now() - started))
   })
 
+  // The device's own schema asks for every item the prompt lists
+  // (deviceSchema.ts); the cloud keeps the plain one in req.
+  const onDeviceSchema = p.kind === 'json' ? deviceSchema(p.purpose, p.prompt, p.schema) : null
   const status = deps.hasDeviceApi ? await deps.availability().catch(() => 'unavailable' as const) : 'unavailable'
-  const cloudReason = chooseCloudReason(p, deps.hasDeviceApi, status, deps.settings.device_token_budget)
+  const cloudReason = chooseCloudReason(
+    { ...p, schema: onDeviceSchema ?? p.schema },
+    deps.hasDeviceApi,
+    status,
+    deps.settings.device_token_budget
+  )
   if (cloudReason) return done(await cloudCall(deps, req), 'in_cloud', cloudReason)
 
   let text: string
@@ -201,7 +211,7 @@ export async function runPromptWith(deps: HybridDeps, p: BridgePrompt): Promise<
   let reason: Reason
   try {
     const raced = await withRace(
-      deps.device(p.kind === 'json' && p.schema ? p.schema : null).generateContent(req),
+      deps.device(onDeviceSchema).generateContent(req),
       deps.settings.device_race_s * 1000,
       () => deps.cloud.generateContent(req),
       deps.wait
