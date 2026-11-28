@@ -1,6 +1,7 @@
 """POST /hosted/run in Clips Kitty Fire Kitty's hosted engine (hosted/inputs.py, design section 4).
 
-The job payload is built from an allow-list (focus, clip_length, layout), so
+The job payload is built from an allow-list (focus, clip_length, layout,
+gaming_layout), so
 `then` and every other key are dropped; a visitor's run never posts, on the
 run or on a retry (the Worker's second guard); the queue is running after
 install; samples hard-link the file and copy the transcript; uploads keep to
@@ -154,17 +155,21 @@ def test_only_the_allow_listed_options_are_copied(hosted):
     })
     assert r.status_code == 200, r.text
     payload = payload_of(hosted, r.json()["job_id"])
-    assert set(payload) == {"url", "force", "visitor", "focus", "long_clips", "gaming"}
+    assert set(payload) == {"url", "force", "visitor", "focus", "long_clips", "gaming", "gaming_layout"}
     assert payload["url"] == "local:local_aaaaaaaaaaaa"
     assert payload["visitor"] == A
     assert payload["focus"].startswith("the bank robbery x") and len(payload["focus"]) == 300
 
 
-def test_defaults_add_nothing(hosted):
+BLURRED = {"preset": "blurred", "cam": None, "by": "user", "panels": []}
+
+
+def test_defaults_are_a_gaming_run_with_the_blurred_layout(hosted):
     add_video(hosted, A, "local_aaaaaaaaaaaa")
     r = hosted.client.post("/hosted/run", headers=hdr(), json={"source": "upload:local_aaaaaaaaaaaa"})
     assert r.status_code == 200, r.text
-    assert payload_of(hosted, r.json()["job_id"]) == {"url": "local:local_aaaaaaaaaaaa", "force": True, "visitor": A}
+    assert payload_of(hosted, r.json()["job_id"]) == {"url": "local:local_aaaaaaaaaaaa", "force": True, "visitor": A,
+                                                      "gaming": True, "gaming_layout": BLURRED}
 
 
 @pytest.mark.parametrize("options", [{"clip_length": "medium"}, {"layout": "soccer"}])
@@ -337,7 +342,8 @@ def test_sample_run_links_the_file_and_copies_the_transcript(hosted):
     copied = hosted.data / "transcripts" / f"{vid}.json"
     assert json.loads(copied.read_text(encoding="utf-8"))["segments"][0]["text"] == "hi"
     payload = payload_of(hosted, r.json()["job_id"])
-    assert payload == {"url": f"local:{vid}", "force": True, "visitor": A, "focus": "the heist"}
+    assert payload == {"url": f"local:{vid}", "force": True, "visitor": A, "focus": "the heist",
+                       "gaming": True, "gaming_layout": BLURRED}
     from hosted import visitors
 
     d = hosted.db()

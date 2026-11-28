@@ -17,6 +17,7 @@ from analysis.fusion import find_clips
 from analysis.metadata import ClipMetadata, generate_metadata_batch
 from core import cancel, progress
 from core.binaries import ffprobe
+from core.local_models import is_hosted
 from core.models import ClipCandidate, RenderedClip, Segment
 from core.outcome import (
     RendersFailedError,
@@ -1121,8 +1122,32 @@ def _gaming_prepare(source: Path, candidates: list, clip_dir: Path, config: dict
 
         return {"gaming": gaming_run.prepare(source, candidates, config, clip_dir)}
     except Exception as e:
+        if is_hosted():
+            # Clips Kitty Fire Kitty runs no AI model: never "each clip
+            # decides" (that is detection). The whole game, blurred behind.
+            print(f"      (Gaming layout failed, using the whole game: {e})")
+            return {"gaming": dict(_HOSTED_BLURRED)}
         print(f"      (Gaming webcam search failed, each clip decides for itself: {e})")
         return {"gaming": {}}
+
+
+# Clips Kitty Fire Kitty's layout when the placed one fails: the whole game
+# over a blurred background, no webcam (the existing whole-frame fit plan).
+_HOSTED_BLURRED = {"preset": "blurred", "cam": None, "game_box": [0, 0, 1, 1], "panels": [], "by": "user"}
+
+
+def _hosted_blurred_render(intermediate: Path, render_path: Path, ass_path: Path | None,
+                           vf_extra: str, normalize: bool) -> dict:
+    """Hosted only: the clip as the whole game, blurred behind. A failure here
+    propagates (the clip fails); the standard tracker is never reached."""
+    from core.modes import probe_size
+    from gaming import compose, layout
+
+    width, height = probe_size(intermediate)
+    settings = {k: v for k, v in _HOSTED_BLURRED.items() if k != "by"}
+    plan = layout.plan(width, height, settings)
+    compose.render(intermediate, render_path, plan, ass_path=ass_path, vf_extra=vf_extra, normalize=normalize)
+    return {**settings, "layout": plan.kind, "used_preset": plan.preset, "used_cam": None}
 
 
 def _try_gaming_render(intermediate: Path, render_path: Path, opts: dict, config: dict,
@@ -1133,9 +1158,15 @@ def _try_gaming_render(intermediate: Path, render_path: Path, opts: dict, config
         from gaming import run as gaming_run
 
         g = opts.get("gaming")
+        # Hosted: gaming_run.render never returns None (_render_hosted).
         return gaming_run.render(intermediate, render_path, g if isinstance(g, dict) else {}, config,
                                  ass_path=ass_path, vf_extra=vf_extra, normalize=normalize)
     except Exception as e:
+        if is_hosted():
+            # Clips Kitty Fire Kitty runs no AI model: never None, so the
+            # standard tracker (YOLO) never takes the clip.
+            print(f"      (Gaming layout failed, using the whole game: {e})")
+            return _hosted_blurred_render(intermediate, render_path, ass_path, vf_extra, normalize)
         if config.get("clips", {}).get("whole"):
             # Detection can fail; preserve the entire frame using the existing
             # fit composition. A render failure propagates instead of cropping.

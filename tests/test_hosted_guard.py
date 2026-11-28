@@ -378,8 +378,47 @@ def test_loopback_post_jobs_with_an_upload_reroutes_to_run(hosted):
     finally:
         d.close()
     assert payload == {"url": "local:local_aaaaaaaaaaaa", "force": True, "visitor": A,
-                       "focus": "the heist", "long_clips": True, "gaming": True}
+                       "focus": "the heist", "long_clips": True, "gaming": True,
+                       "gaming_layout": {"preset": "blurred", "cam": None, "by": "user", "panels": []}}
 
+
+SAMPLE_LAYOUT = {"preset": "split", "order": "cam_top", "divider": 0.45, "game_fit": "fill",
+                 "game_align": "center", "safe": "all", "cam": [0.012, 0.66, 0.17, 0.34],
+                 "panels": [], "by": "user"}
+
+
+def _gta6_sample(hosted, monkeypatch):
+    src = hosted.data / "samples" / "gta6.mp4"
+    src.parent.mkdir(parents=True, exist_ok=True)
+    src.write_bytes(b"\x00" * 1024)
+    entry = {"name": "gta6", "title": "GTA 6 sample", "file": "samples/gta6.mp4", "seconds": 540,
+             "credit_text": "Video by someone, CC BY", "credit_url": "https://example.com/v",
+             "licence": "CC BY", "layout": "gaming", "gaming_layout": SAMPLE_LAYOUT}
+    (hosted.data / "samples.json").write_text(json.dumps({"samples": [entry]}), encoding="utf-8")
+    monkeypatch.setenv("CK_SAMPLES_FILE", str(hosted.data / "samples.json"))
+
+
+def test_queue_video_for_the_sample_with_no_flags_gets_its_saved_layout(hosted, monkeypatch):
+    """AI Chat usually calls queue_video {"url": "sample:gta6"} with no gaming
+    flag: the web version makes gaming Shorts only, with the sample's layout."""
+    _gta6_sample(hosted, monkeypatch)
+    r = hosted.loop.post("/jobs", json={"url": "sample:gta6"}, headers=internal())
+    assert r.status_code == 200, r.text
+    d = hosted.db()
+    try:
+        payload = json.loads(d.get_job(r.json()["job_id"])["payload"])
+    finally:
+        d.close()
+    assert payload["gaming"] is True
+    assert payload["gaming_layout"] == SAMPLE_LAYOUT
+
+
+@pytest.mark.parametrize("flag", ["podcast", "vertical_live"])
+def test_queue_video_podcast_or_vertical_live_is_refused_plainly(hosted, monkeypatch, flag):
+    _gta6_sample(hosted, monkeypatch)
+    r = hosted.loop.post("/jobs", json={"url": "sample:gta6", flag: True}, headers=internal())
+    assert r.status_code == 400
+    assert r.json()["detail"] == "The web version makes gaming Shorts only."
 
 def test_retry_own_job(hosted):
     job_id = hosted.job(A, "local_aaaaaaaaaaaa", status="failed")
@@ -432,6 +471,7 @@ def test_a_run_from_ai_chat_counts_against_the_pages_network(hosted, monkeypatch
     hosted.video(A, "local_aaaaaaaaaaaa", clips=0)
     hosted.video(B, "local_bbbbbbbbbbbb", clips=0)
     page = {"X-CK-Client-IP": "203.0.113.5"}
+    # No layout flag: the web version runs it as gaming.
     r = hosted.loop.post("/jobs", json={"url": "upload:local_aaaaaaaaaaaa"}, headers={**internal(A), **page})
     assert r.status_code == 200, r.text
     r = hosted.loop.post("/jobs", json={"url": "upload:local_bbbbbbbbbbbb"}, headers={**internal(B), **page})

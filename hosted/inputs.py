@@ -8,8 +8,12 @@ by the guard, and a loopback POST /jobs from the MCP tool queue_video with a
 sample: or upload: url is rerouted here.
 
 The job payload is built from an allow-list, never copied from the request:
-`focus` (at most 300 characters), `clip_length` ("short" or "long") and
-`layout` ("standard", "gaming", "podcast", "vertical_live"). It adds
+`focus` (at most 300 characters), `clip_length` ("short" or "long"),
+`layout` (only "gaming": the web version makes gaming Shorts only) and
+`gaming_layout` (the boxes the person placed in the page's layout picker,
+cleaned by core.modes.clean_gaming, always `by: "user"`, so no model ever
+looks for the webcam). With no boxes, a sample gets its saved layout and an
+upload the whole game over a blurred background with no webcam. It adds
 `visitor` (the Worker runs the job with it as hosted.context.VISITOR), and
 `owner: true` only with a valid X-CK-Owner. So `then` (post when done),
 `folder`, `branding_id`, `sports`, `remote` and every other key never reach a
@@ -19,7 +23,7 @@ payload says `owner: true` (server/jobs.py), which covers a retry too.
 Samples: <data>/samples.json on the server (deploy/samples.example.json shows
 the shape; the real one names the CC BY creator for the on-screen credit and
 lives only on the server). A sample run hard-links the sample file to a new
-per-visitor video id and copies its transcript, so Whisper is skipped.
+per-visitor video id and copies its transcript, so it is not transcribed again.
 """
 
 from __future__ import annotations
@@ -43,7 +47,11 @@ router = APIRouter()
 
 FOCUS_MAX = 300
 CLIP_LENGTHS = {"short": False, "long": True}
-LAYOUTS = ("standard", "gaming", "podcast", "vertical_live")
+LAYOUTS = ("gaming",)
+GAMING_ONLY = "The web version makes gaming Shorts only."
+# An upload with no boxes placed (Chrome could not decode it for the picker,
+# or AI Chat queued it): the whole game over a blurred background, no webcam.
+BLURRED_DEFAULT = {"preset": "blurred", "cam": None, "by": "user", "panels": []}
 UPLOAD_SUFFIXES = (".mp4", ".mov", ".webm", ".mkv")
 SAMPLE_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,40}$")
 
@@ -76,7 +84,7 @@ def load_samples() -> list[dict]:
 
 def public_samples() -> list[dict]:
     """What the page may show: never a file path."""
-    keep = ("name", "title", "credit_text", "credit_url", "licence", "seconds")
+    keep = ("name", "title", "credit_text", "credit_url", "licence", "seconds", "layout", "gaming_layout")
     return [{k: s[k] for k in keep if k in s} for s in load_samples()]
 
 
@@ -132,7 +140,40 @@ def prepare_sample(entry: dict, visitor: str) -> tuple[str, str]:
 # ---- the payload ---------------------------------------------------------------
 
 
-def build_payload(video_id: str, options: dict | None, *, visitor: str, is_owner: bool) -> dict:
+def _clean_layout(value) -> dict | None:
+    """A gaming layout from outside, cleaned, with `by: "user"`; None when
+    there is none, or it has no `cam` key (nothing placed). Raises
+    HTTPException(400) on boxes that are not boxes."""
+    if not isinstance(value, dict) or "cam" not in value:
+        return None
+    from core.modes import clean_gaming
+
+    try:
+        out = clean_gaming(value)
+    except ValueError as e:
+        raise HTTPException(400, f"The layout boxes are not right: {e}.") from None
+    out["by"] = "user"
+    return out
+
+
+def gaming_layout_for(options: dict, sample: dict | None) -> dict:
+    """The layout this run renders with: the person's boxes, else the
+    sample's saved layout, else the blurred whole-game default."""
+    placed = _clean_layout(options.get("gaming_layout"))
+    if placed is not None:
+        return placed
+    if sample is not None:
+        try:
+            saved = _clean_layout(sample.get("gaming_layout"))
+        except HTTPException:
+            saved = None  # a broken samples.json still runs, with the default
+        if saved is not None:
+            return saved
+    return dict(BLURRED_DEFAULT)
+
+
+def build_payload(video_id: str, options: dict | None, *, visitor: str, is_owner: bool,
+                  sample: dict | None = None) -> dict:
     """The job payload, from the allow-list only."""
     options = options if isinstance(options, dict) else {}
     payload: dict = {"url": f"local:{video_id}", "force": True, "visitor": visitor}
@@ -144,11 +185,11 @@ def build_payload(video_id: str, options: dict | None, *, visitor: str, is_owner
         raise HTTPException(400, "clip_length must be short or long.")
     if CLIP_LENGTHS[length]:
         payload["long_clips"] = True
-    layout = str(options.get("layout") or "standard")
+    layout = str(options.get("layout") or "gaming")
     if layout not in LAYOUTS:
-        raise HTTPException(400, "layout must be one of: " + ", ".join(LAYOUTS) + ".")
-    if layout != "standard":
-        payload[layout] = True
+        raise HTTPException(400, GAMING_ONLY)
+    payload["gaming"] = True
+    payload["gaming_layout"] = gaming_layout_for(options, sample)
     if is_owner:
         payload["owner"] = True
     return payload
@@ -156,17 +197,22 @@ def build_payload(video_id: str, options: dict | None, *, visitor: str, is_owner
 
 def options_from_job_body(body: dict) -> dict:
     """A loopback POST /jobs body (the MCP queue_video tool), as /hosted/run
-    options. Only the allow-listed ideas survive."""
-    layout = "standard"
-    for key in ("gaming", "podcast", "vertical_live"):
-        if body.get(key):
+    options. Only the allow-listed ideas survive. The web version makes
+    gaming Shorts only: no flag means gaming, and podcast or vertical_live
+    is passed on so /hosted/run refuses it with a plain message."""
+    layout = "gaming"
+    for key in ("podcast", "vertical_live"):
+        if body.get(key) and not body.get("gaming"):
             layout = key
             break
-    return {
+    out = {
         "focus": body.get("focus") or "",
         "clip_length": "long" if body.get("long_clips") else "short",
         "layout": layout,
     }
+    if isinstance(body.get("gaming_layout"), dict):
+        out["gaming_layout"] = body["gaming_layout"]
+    return out
 
 
 # ---- routes --------------------------------------------------------------------
@@ -197,11 +243,12 @@ def run(body: RunIn, request: Request):
     finally:
         d.close()
 
-    if kind == "sample" and _sample(name) is None:
+    entry = _sample(name) if kind == "sample" else None
+    if kind == "sample" and entry is None:
         raise HTTPException(404, "There is no sample with that name.")
     # The options are checked before a limit is charged, so a refused
     # request costs no run.
-    build_payload("check", body.options, visitor=visitor, is_owner=is_owner)
+    build_payload("check", body.options, visitor=visitor, is_owner=is_owner, sample=entry)
     if not is_owner:
         if not limits.peek("run_visitor", visitor):
             raise HTTPException(429, "That is all the runs for today on this page. Open the finished example.")
@@ -213,7 +260,7 @@ def run(body: RunIn, request: Request):
         limits.hit("run_visitor", visitor)
 
     if kind == "sample":
-        video_id, title = prepare_sample(_sample(name), visitor)
+        video_id, title = prepare_sample(entry, visitor)
     else:
         video_id = name
         d = RUNTIME.db()
@@ -223,7 +270,7 @@ def run(body: RunIn, request: Request):
         finally:
             d.close()
 
-    payload = build_payload(video_id, body.options, visitor=visitor, is_owner=is_owner)
+    payload = build_payload(video_id, body.options, visitor=visitor, is_owner=is_owner, sample=entry)
     d = RUNTIME.db()
     try:
         job_id = d.add_job("process", json.dumps(payload), video_id=video_id, title=title)

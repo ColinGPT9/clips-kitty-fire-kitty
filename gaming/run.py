@@ -59,6 +59,7 @@ standard renderer takes the clip, the same as with the switch off.
 from dataclasses import replace
 from pathlib import Path
 
+from core.local_models import is_hosted, refuse_in_hosted
 from core.paths import discard
 from gaming import compose, detect, framing, layout, panels
 
@@ -110,6 +111,12 @@ def prepare(source: Path, candidates: list, config: dict, work_dir: Path) -> dic
         saved["panels"] = _panels(source)
         if saved["panels"]:
             print(f"      Gaming: {len(saved['panels'])} solid panel(s) (chat, splits) kept out of the game")
+    if is_hosted():
+        # Clips Kitty Fire Kitty runs no AI model: the boxes the person placed
+        # in the page's picker, and nothing placed means no webcam. Never
+        # detect.find_cam (YOLO and TalkNet).
+        print("      Gaming: using the layout placed on the page")
+        return {**saved, "cam": saved.get("cam"), "by": "user"}
     if "cam" in saved:
         by = "user" if given.get("by") == "user" else "creator"
         print("      Gaming: using the split " + ("set up for this video" if by == "user"
@@ -186,6 +193,8 @@ def render(intermediate: Path, output: Path, g: dict, config: dict, ass_path: Pa
     the clip, or None when the standard renderer should frame it instead."""
     from core.modes import probe_size
 
+    if is_hosted():
+        return _render_hosted(intermediate, output, g, config, ass_path, vf_extra, normalize)
     cam = g.get("cam")
     whole = bool(config.get("clips", {}).get("whole"))
     tracking = config["tracking"]
@@ -250,3 +259,32 @@ def render(intermediate: Path, output: Path, g: dict, config: dict, ass_path: Pa
     return {**(settings if whole else g), "layout": p.kind, "used_preset": p.preset,
             "used_cam": [round(v, 4) for v in use] if use else None,
             **({"face": face} if face is not None else {})}
+
+
+def _render_hosted(intermediate: Path, output: Path, g: dict, config: dict, ass_path: Path | None,
+                   vf_extra: str, normalize: bool) -> dict:
+    """render() in Clips Kitty Fire Kitty (CLIPS_KITTY_HOSTED=1), which runs no
+    AI model: the layout the person placed, exactly as placed. No look at who
+    is on screen (_trusted_look), no search for a moved webcam (clip_cam) and
+    no head inside the webcam box (head_in_box): the facecam crop is centred
+    in the drawn box, as the page's preview shows it. Never None, so the
+    standard tracker never takes a clip."""
+    from core.modes import probe_size
+
+    if g.get("by") not in TRUSTED:
+        # Only detection could decide this clip's layout: refused and recorded.
+        refuse_in_hosted("webcam detection (YOLO and TalkNet)")
+    whole = bool(config.get("clips", {}).get("whole"))
+    use = g.get("cam")
+    src_w, src_h = probe_size(intermediate)
+    if "panels" not in g:
+        g = {**g, "panels": _panels(intermediate)}
+    settings = {**g, "cam": list(use) if use else None}
+    if whole:
+        settings["game_fit"] = "fit"
+        if use is None:
+            settings.update(preset="blurred", game_box=[0, 0, 1, 1], panels=[], cam2=None)
+    p = layout.plan(src_w, src_h, settings, {})
+    compose.render(intermediate, output, p, ass_path=ass_path, vf_extra=vf_extra, normalize=normalize)
+    return {**(settings if whole else g), "layout": p.kind, "used_preset": p.preset,
+            "used_cam": [round(v, 4) for v in use] if use else None}
