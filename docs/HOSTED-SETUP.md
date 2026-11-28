@@ -67,12 +67,12 @@ When these are done, paste your note (project ID, project number, App ID, the co
    `Clips Kitty Fire Kitty: the web version of Clips Kitty, the free, open-source app that turns long videos into Shorts. Gemini on your own computer when it can, through Firebase AI Logic. Built for #BuildHybridAI.`
 4. Click **Create**.
 5. Before the push, switch GitHub Actions off: on the new repo, **Settings > Actions > General > Actions permissions > Disable actions > Save**. The repo is a copy of Clips Kitty, so it carries Clips Kitty's workflows; with Actions on, the push itself would start them, and one of them commits to the repo every day. Clips Kitty Fire Kitty needs none of them, so leave Actions off through judging.
-6. Tell the agent "go for the push". The push waits until the text box (#304) and HyperFrames (#305) are merged into the main app.
+6. Tell the agent "go for the push". The push does not wait for the text box (#304) or HyperFrames (#305) to be merged into the main app: the new repo carries their code either way, and merging them stays your call.
 7. After the push: on the repo page, the gear next to **About** > **Topics**, paste:
    `clips-kitty youtube-shorts short-form-video video-clipping ai-video-editor gemini gemini-nano firebase firebase-ai-logic hybrid-ai on-device-ai chrome-built-in-ai mcp buildhybridai`
    and set **Website** to the page's address (`https://<project-id>.web.app`).
 
-### 6. Run the setup on the server (2 minutes of typing, then about 15 minutes of waiting)
+### 6. Run the setup on the server (2 minutes of typing, then about 10 minutes of waiting)
 Only after the push in step 9.
 1. In Lightsail, open the server and click **Connect using SSH** (a browser window with a black screen).
 2. The agent gives you one line to paste. It looks like this, with your IP written with dashes (for example `3-91-20-7`):
@@ -80,7 +80,7 @@ Only after the push in step 9.
    ```
    git clone https://github.com/ColinGPT9/clips-kitty-fire-kitty && cd clips-kitty-fire-kitty && sudo bash deploy/setup-lightsail.sh <ip-with-dashes>.sslip.io <project-id> <project-number> <app-id>
    ```
-3. Press Enter and wait until it says it is finished (about 15 minutes). Keep this tab open the whole time. If it stops or disconnects, open **Connect using SSH** again and paste the same line: it picks up safely where it can.
+3. Press Enter and wait until it says it is finished (about 10 minutes). Keep this tab open the whole time. If it stops or disconnects, open **Connect using SSH** again and paste the same line: it picks up safely where it can.
 4. Running it again later updates the server in place.
 
 ### 7. Give the server your posting details (2 minutes)

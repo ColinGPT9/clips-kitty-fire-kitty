@@ -191,8 +191,9 @@ def hosted_command(cmd: list[str], cwd: Path, root: Path | None, timeout: float)
 
     A visitor's written animation is untrusted HTML in headless Chrome, so on
     Linux it runs as the render user through one root-owned wrapper
-    (CK_RENDER_WRAPPER, installed by deploy/setup-lightsail.sh, the only
-    command sudoers lets the engine run). The wrapper picks the program, the
+    (CK_RENDER_WRAPPER, root-owned and the only command sudoers lets the
+    engine run). deploy/setup-lightsail.sh does not install it: the hosted
+    page blocks every animation route. The wrapper picks the program, the
     user and the sandbox itself; the engine passes only the project folder
     (under TMPDIR) and their CLI's arguments. Elsewhere (a local test on
     Windows) only the 120 s limit applies. CK_RENDER_USER= (empty) turns
