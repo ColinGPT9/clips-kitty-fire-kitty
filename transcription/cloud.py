@@ -35,6 +35,7 @@ from pathlib import Path
 
 from core import cancel, progress
 from core.binaries import ffmpeg, ffprobe
+from core.local_models import refuse_in_hosted
 from core.models import Segment
 from llm.providers import keys
 from llm.providers.base import LLMError
@@ -136,6 +137,7 @@ def _speech_in(audio: Path) -> list[tuple[float, float]] | None:
     """Where someone speaks in a part, in seconds from its start, by the voice
     detector local Whisper uses (Silero, through faster-whisper, with its
     defaults). None when it can't run: then every word is kept, as before."""
+    refuse_in_hosted("Silero")   # a no-op on the desktop
     try:
         from faster_whisper.audio import decode_audio
         from faster_whisper.vad import VadOptions, get_speech_timestamps

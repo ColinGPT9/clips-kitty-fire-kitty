@@ -83,13 +83,18 @@ class Prompt:
     done: threading.Event = field(default_factory=threading.Event)
     answer: dict | None = None
     error: str | None = None
+    # kind "audio" only: {"mime": "audio/mpeg", "data": <base64>, "seconds": <float>}
+    audio: dict | None = None
 
     def message(self) -> dict:
-        return {
+        msg = {
             "id": self.id, "job_id": self.job_id, "purpose": self.purpose, "kind": self.kind,
             "prompt": self.prompt, "schema": self.schema,
             "max_output_tokens": self.max_output_tokens, "deadline_s": ANSWER_S,
         }
+        if self.audio is not None:   # a text prompt's message stays exactly as it was
+            msg["audio"] = self.audio
+        return msg
 
 
 _lock = threading.Lock()
@@ -238,8 +243,12 @@ def _page_gone(p: Prompt) -> LLMError:
 
 
 def ask(visitor: str, *, job_id: int | None, video_id: str | None, purpose: str, kind: str,
-        prompt: str, schema: dict | None = None, max_output_tokens: int | None = None) -> dict:
+        prompt: str, schema: dict | None = None, max_output_tokens: int | None = None,
+        audio: dict | None = None) -> dict:
     """Hand one prompt to the visitor's page and wait for its answer.
+
+    audio: with kind "audio", one part of the video's sound for cloud Gemini
+    to transcribe ({"mime", "data" in base64, "seconds"}).
 
     Returns {text, source, reason, model, ms}. Raises LLMError: PAGE_GONE when
     the page has gone, the page's own message when even the cloud failed,
@@ -255,7 +264,7 @@ def ask(visitor: str, *, job_id: int | None, video_id: str | None, purpose: str,
 
     p = Prompt(id="p_" + secrets.token_hex(12), visitor=visitor, job_id=job_id, video_id=video_id,
                purpose=purpose, kind=kind, prompt=prompt, schema=schema,
-               max_output_tokens=max_output_tokens)
+               max_output_tokens=max_output_tokens, audio=audio)
     # Made while the page is away (not polled in PRESENT_S): it gets
     # START_WAIT_S to come back from the moment the prompt is made.
     first_wait = PRESENT_S if present(visitor, p.created) else START_WAIT_S
