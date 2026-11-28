@@ -3,11 +3,14 @@
 # A copy of config/settings.yaml with only these changes (tests/test_hosted_settings.py
 # checks that nothing else differs):
 #   model and llm.backend: browser/gemini (every prompt goes to the visitor's page;
-#     no Ollama on the server); whisper small on cpu; video.encoder cpu;
-#     video.parallel_renders 2; scoring.creator_context_max 0 (creator learning off;
-#     uploads and samples carry no channel, so no creator profile is made either).
+#     no Ollama on the server); transcription.backend browser (speech goes to Gemini
+#     through the visitor's page; the server runs no local AI model); whisper small on
+#     cpu (unused: the server has no Whisper); video.encoder cpu; video.parallel_renders 1;
+#     scoring.creator_context_max 0 (creator learning off; uploads and samples carry no
+#     channel, so no creator profile is made either); scoring.read_screen false (no
+#     on-screen text reading); scoring.look_at_game false.
 # Already as wanted in the shipped file, and checked by the test: auto_upload false,
-# llm.translation_model "", transcription.backend local, clips.outro false (no end card).
+# llm.translation_model "", clips.outro false (no end card).
 #
 # deploy/setup-lightsail.sh copies it to the data dir; the unit passes it with --config.
 
@@ -70,7 +73,7 @@ whisper:
 # the default. Or send the audio, on YOUR OWN API key, to a provider that
 # returns word timings: openai / openrouter / xai. Set it in Settings → AI.
 transcription:
-  backend: local
+  backend: browser       # Clips Kitty Fire Kitty: Gemini through the visitor's page (Firebase AI Logic). Desktop: local
   model: ""
 
 clips:
@@ -118,6 +121,8 @@ scoring:
                                # chat after a stream ends, so Kick has no chat data.)
   rerank_pool: 8               # finalists compared head-to-head by the LLM
   reaction_top_k: 8            # candidates that get the (slower) YOLO reaction pass
+  read_screen: false           # Clips Kitty Fire Kitty: no on-screen text reading (it needs a local OCR model). Desktop: absent = true
+  look_at_game: false          # Clips Kitty Fire Kitty: no look at the game pictures. Desktop: absent = true
 
 analysis:
   # Duplicate prevention thresholds
@@ -135,7 +140,7 @@ video:
   encoder: cpu           # Clips Kitty Fire Kitty: the existing CPU path. Desktop: auto = first working GPU encoder (NVIDIA nvenc /
                          # AMD amf / Intel qsv), else CPU. Or force one:
                          # "nvenc" / "amf" / "qsv" / "cpu"
-  parallel_renders: 2    # Clips Kitty Fire Kitty: 4 burstable vCPUs with YOLO and TalkNet. Desktop: 3, clips rendered at once (one's GPU tracking overlaps
+  parallel_renders: 1    # Clips Kitty Fire Kitty: 2 burstable vCPUs and 4 GB, no local AI model. Desktop: 3, clips rendered at once (one's GPU tracking overlaps
                          # another's NVENC encode). Sized for ~6 CPU cores /
                          # 16GB RAM; raise only with more RAM + spare VRAM.
 

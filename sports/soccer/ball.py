@@ -183,6 +183,9 @@ def _targets(samples: list[dict], lo: float, hi: float) -> tuple[list[float | No
 def _model(name: str):
     """The detector for the ball and the players: its own cache, since the
     face tracker's holds whichever model it was first asked for."""
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("YOLOv8")
     with _models_lock:
         if name not in _models:
             from ultralytics import YOLO

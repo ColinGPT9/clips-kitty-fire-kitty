@@ -55,6 +55,10 @@ _engine = None
 
 
 def available() -> bool:
+    from core.local_models import is_hosted
+
+    if is_hosted():
+        return False
     try:
         import rapidocr_onnxruntime  # noqa: F401
     except ImportError:
@@ -102,6 +106,9 @@ class Lexicon:
 
 def _ocr(img):
     global _engine
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("RapidOCR")
     if _engine is None:
         from rapidocr_onnxruntime import RapidOCR
 

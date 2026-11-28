@@ -95,6 +95,9 @@ _thread_local = threading.local()
 
 def _get_model(model_name: str):
     global _model
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("YOLOv8")
     with _infer_lock:
         if _model is None:
             from ultralytics import YOLO  # lazy: heavy import, pulls in torch
@@ -149,6 +152,9 @@ def _get_cascades():
     Resolved through core.binaries so the bundled copy is found in a packaged
     build, with cv2's own directory as the fallback for a checkout.
     """
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("Haar face cascade")
     if getattr(_thread_local, "cascades_missing", False):
         return None
 

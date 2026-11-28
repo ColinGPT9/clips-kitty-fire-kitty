@@ -22,9 +22,12 @@ CHANGED = {
     ("llm", "backend"): "browser/gemini",
     ("whisper", "model"): "small",
     ("whisper", "device"): "cpu",
+    ("transcription", "backend"): "browser",
     ("scoring", "creator_context_max"): 0,
+    ("scoring", "read_screen"): False,
+    ("scoring", "look_at_game"): False,
     ("video", "encoder"): "cpu",
-    ("video", "parallel_renders"): 2,
+    ("video", "parallel_renders"): 1,
 }
 
 
@@ -77,8 +80,23 @@ def test_wanted_values_already_in_the_shipped_file():
     assert config.get("auto_upload") is False
     assert config["upload"]["enabled"] is False
     assert (config["llm"].get("translation_model") or "") == ""
-    assert config["transcription"]["backend"] == "local"
     assert config["clips"]["outro"] is False
+
+
+def test_hosted_runs_no_local_model_steps():
+    config = _load(HOSTED)
+    assert config["transcription"]["backend"] == "browser"
+    assert config["scoring"]["read_screen"] is False
+    assert config["scoring"]["look_at_game"] is False
+    assert config["video"]["parallel_renders"] == 1
+
+
+def test_shipped_file_keeps_the_desktop_values():
+    with open(SHIPPED, encoding="utf-8") as f:
+        shipped = yaml.safe_load(f)
+    assert shipped["transcription"]["backend"] == "local"
+    assert "read_screen" not in shipped["scoring"]
+    assert "look_at_game" not in shipped["scoring"]
 
 
 def test_only_the_listed_settings_differ():
