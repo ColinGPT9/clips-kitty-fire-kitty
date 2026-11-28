@@ -78,7 +78,7 @@ Everything below is new in this repo and sits behind the hosted switch (`CLIPS_K
 - **App Check on every engine request** (`hosted/appcheck.py`), checked with Google's public keys, and signed per-visitor media links.
 - **Visitor isolation, uploads and the sample, limits, 24-hour clean-up, owner-only posting** (`hosted/`).
 - **The web page** (`ui/vite.hosted.config.mts`, `ui/src/renderer/hosted.html`, `ui/src/renderer/src/hosted/`), with the Clips Kitty Fire Kitty name, theme and mascot.
-- **Hosting** (`firebase.json`, `deploy/`): Firebase Hosting for the page; the Lightsail setup script, Caddy for HTTPS, the systemd unit, and the HyperFrames sandbox user.
+- **Hosting** (`firebase.json`, `deploy/`): Firebase Hosting for the page; the Lightsail setup script, Caddy for HTTPS, and the systemd unit with the engine's own system user.
 - **Docs**: this page, [docs/HYBRID.md](HYBRID.md), [docs/HOSTED-SETUP.md](HOSTED-SETUP.md).
 
 The commit list for this part is added at the submission tag (`buildhybridai-2026`):

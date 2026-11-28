@@ -300,8 +300,9 @@ def test_hosted_render_runs_as_ckrender(monkeypatch, tmp_path):
     out = tmp_path / "animations" / "anim.mov"
     hf.run_cli(["render", "--format", "mov", "-o", str(out)], cwd=tmp_path, root=root, timeout=1800)
     cmd = seen["cmd"]
-    # Only the root-owned wrapper, which sudoers allows and which picks the
-    # program, the user and the sandbox itself (deploy/clips-kitty-fire-kitty-render.sh).
+    # Only the root-owned wrapper, which picks the program, the user and the
+    # sandbox itself. (The hosted server no longer installs one: the web page
+    # offers no animations. This checks video/hyperframes.py's own command.)
     assert cmd[:3] == ["sudo", "-n", hf.DEFAULT_RENDER_WRAPPER]
     assert cmd[3:5] == [hf.os.path.abspath(str(tmp_path)), "--"]
     assert cmd[5:] == ["render", "--format", "mov", "-o", str(out)]

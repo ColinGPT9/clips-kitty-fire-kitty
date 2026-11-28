@@ -1,8 +1,9 @@
 """Clips Kitty Fire Kitty's server scripts and hosting config (deploy/, firebase.json).
 
 There is no Linux server in CI, so these read the scripts: who the engine
-runs as, where HyperFrames may write in its sandbox, the package lock wait,
-the page's media policy, and the owner's runbook steps.
+runs as, that nothing HyperFrames-only is installed (the web page does not
+offer animations), the package lock wait, the page's media policy, and the
+owner's runbook steps.
 """
 
 import json
@@ -18,7 +19,6 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 DEPLOY = ROOT / "deploy"
 SETUP = (DEPLOY / "setup-lightsail.sh").read_text(encoding="utf-8")
-WRAPPER = (DEPLOY / "clips-kitty-fire-kitty-render.sh").read_text(encoding="utf-8")
 UNIT = (DEPLOY / "clips-kitty-fire-kitty.service.template").read_text(encoding="utf-8")
 EXAMPLE = (DEPLOY / "public-example.sh").read_text(encoding="utf-8")
 SAMPLE = (DEPLOY / "make-sample.sh").read_text(encoding="utf-8")
@@ -37,15 +37,9 @@ def test_engine_runs_as_its_own_user_not_the_login_user():
     assert "ProtectHome=read-only" in UNIT
 
 
-def test_only_the_engine_user_gets_the_wrapper_sudo_line():
-    line = re.search(r"printf '# Clips Kitty Fire Kitty: the engine may run.*?>\"\$tmp_sudoers\"", SETUP, re.S)
-    assert line and '"$RENDER_USER" "$ENGINE_USER" "$WRAPPER"' in line.group(0)
-
-
 def test_the_login_user_owns_nothing_the_engine_writes():
     assert not re.search(r'install[^\n]*-o "\$LOGIN_USER"', SETUP)
-    assert 'usermod -aG "$GROUP" "$LOGIN_USER"' not in SETUP
-    assert 'usermod -aG "$GROUP" "$ENGINE_USER"' in SETUP
+    assert "usermod" not in SETUP
     # An older server's data changes hands on the next run.
     assert 'chown -R --from="$LOGIN_USER" "$ENGINE_USER" "$DATA"' in SETUP
 
@@ -56,28 +50,24 @@ def test_the_engine_reads_the_code_but_cannot_change_it():
     assert 'test -w "$REPO/main.py"' in SETUP
 
 
-# ---- HyperFrames in the sandbox -----------------------------------------------
+# ---- no HyperFrames on the server ---------------------------------------------
 
 
-def test_render_sandbox_writes_only_where_it_may():
-    # The cache under /opt is root's: no lock there, history and fonts elsewhere.
-    assert "--setenv=HYPERFRAMES_RENDER_LOCK=off" in WRAPPER
-    assert '--setenv="HYPERFRAMES_HISTORY_ROOT=$STATE/history"' in WRAPPER
-    assert '--setenv="HYPERFRAMES_FONT_CACHE_DIR=$STATE/fonts"' in WRAPPER
-    assert re.search(r"^STATE=/var/cache/clips-kitty-fire-kitty-render$", WRAPPER, re.M)
-    assert re.search(r"^RENDER_STATE=/var/cache/clips-kitty-fire-kitty-render$", SETUP, re.M)
-    assert '-p "ReadWritePaths=${writable[*]} $STATE"' in WRAPPER
-    # strict keeps /dev/shm usable for Chrome; ReadOnlyPaths=/ did not.
-    assert "-p ProtectSystem=strict" in WRAPPER
-    assert "ReadOnlyPaths=/ " not in WRAPPER and "ReadOnlyPaths=/\\" not in WRAPPER
-    assert '-o "$RENDER_USER" -g "$GROUP" -m 0700 "$RENDER_STATE"' in SETUP
+@pytest.mark.parametrize("text", [SETUP, UNIT], ids=["setup", "unit"])
+def test_server_installs_nothing_for_hyperframes(text):
+    # The web page offers no animations, so the server has no HyperFrames, no
+    # Node, no render user and no sudo rule for its wrapper.
+    lower = text.lower()
+    for word in ("hyperframes", "ckrender", "render wrapper", "clips-kitty-fire-kitty-render",
+                 "ck_render", "nodesource", "nodejs", "clips_studio_node", "sudoers", "visudo",
+                 "chrome", "libnss3", "gnupg"):
+        assert word not in lower, word
+    assert not (DEPLOY / "clips-kitty-fire-kitty-render.sh").exists()
 
 
-def test_setup_checks_a_real_render_not_just_the_version():
-    check = SETUP.split("# ---- 14.", 1)[1]
-    assert "hf.make(" in check and "hf.skeleton(" in check
-    assert 'sudo -u "$ENGINE_USER"' in check
-    assert "-- --version" not in check
+def test_setup_steps_are_numbered_in_order():
+    steps = re.findall(r"^# ---- (\d+)\. ", SETUP, re.M)
+    assert steps == [str(n) for n in range(len(steps))], steps
 
 
 # ---- packages -----------------------------------------------------------------
@@ -208,8 +198,8 @@ def test_teardown_removes_the_debug_token_and_the_key():
 # ---- shell syntax (where bash is installed) -----------------------------------
 
 
-@pytest.mark.parametrize("name", ["setup-lightsail.sh", "clips-kitty-fire-kitty-render.sh",
-                                  "owner-setup.sh", "public-example.sh", "make-sample.sh"])
+@pytest.mark.parametrize("name", ["setup-lightsail.sh", "owner-setup.sh", "public-example.sh",
+                                  "make-sample.sh"])
 def test_scripts_parse(name):
     bash = shutil.which("bash")
     if not bash or "system32" in bash.lower():  # WSL's bash can't read Windows paths

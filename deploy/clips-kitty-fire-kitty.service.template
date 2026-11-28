@@ -10,13 +10,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# Its own system user (deploy/setup-lightsail.sh): no login, no sudo except
-# the render wrapper. It reads the code in @REPO@ but can't change it.
+# Its own system user (deploy/setup-lightsail.sh): no login, no sudo. It
+# reads the code in @REPO@ but can't change it.
 User=@USER@
 Group=@USER@
-# The group the HyperFrames render user shares with the engine, for the
-# scratch and animations folders only (see deploy/clips-kitty-fire-kitty-render.sh).
-SupplementaryGroups=clips-kitty-fire-kitty
 WorkingDirectory=@REPO@
 EnvironmentFile=/etc/clips-kitty-fire-kitty.env
 # The finished example's video ids (not secret; edit and restart).
@@ -33,12 +30,7 @@ Environment=CK_FIREBASE_APP_ID=@APP_ID@
 Environment=CK_SOURCE_URL=@SOURCE_URL@
 Environment=CLIPS_STUDIO_FFMPEG=/opt/ffmpeg/bin/ffmpeg
 Environment=CLIPS_STUDIO_FFPROBE=/opt/ffmpeg/bin/ffprobe
-Environment=CLIPS_STUDIO_NODE=/usr/bin/node
-Environment=CLIPS_STUDIO_HYPERFRAMES=/opt/clips-kitty-fire-kitty/hyperframes
-Environment=CLIPS_STUDIO_HYPERFRAMES_CACHE=/opt/clips-kitty-fire-kitty/hyperframes/cache
-# HyperFrames runs as the ckrender user through this wrapper (sudoers allows
-# exactly this one command). Its project folders must sit under TMPDIR.
-Environment=CK_RENDER_WRAPPER=/usr/local/sbin/clips-kitty-fire-kitty-render
+# The engine's scratch files, inside its own data folder.
 Environment=TMPDIR=/var/lib/clips-kitty-fire-kitty/tmp
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONUTF8=1
@@ -48,12 +40,10 @@ Restart=always
 RestartSec=5
 MemoryMax=14G
 Nice=5
-# New files are the engine's alone. The render wrapper opens up only the
-# folders a render needs.
+# New files are the engine's alone.
 UMask=0077
 # /usr, /boot and /etc are read-only for the engine, and /home (where the
-# code is) too. NoNewPrivileges is left off on purpose: the engine starts the
-# render wrapper with sudo, the one command its user may run that way.
+# code is) too.
 ProtectSystem=full
 ProtectHome=read-only
 

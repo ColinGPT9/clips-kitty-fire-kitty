@@ -67,7 +67,7 @@ The engine is the desktop app's Python engine with one switch, `CLIPS_KITTY_HOST
 - **Uploads (up to 10 minutes) and a sample only.** No downloads from YouTube.
 - **Limits:** one run at a time per visitor, a small queue, 30 AI Chat actions an hour (each tool AI Chat uses counts once, and one message often uses 2 to 4).
 - **Posting only after a click, and only for the owner.** A visitor's run can never post. The owner unlocks posting with a passphrase; the plan card's button then posts through WoopSocial.
-- **No HyperFrames animations on the web page.** The page offers no animation tools and the guard has no animation routes; the animations stay in the Clips Kitty desktop app. (The setup script in `deploy/` still installs HyperFrames and its sandbox user, `ckrender`.) The engine itself runs as its own system user, `ckengine`, which can read the code but not change it, and whose only sudo right is starting that sandbox.
+- **No HyperFrames animations on the web page.** The page offers no animation tools and the guard has no animation routes; the animations stay in the Clips Kitty desktop app. The server setup (`deploy/setup-lightsail.sh`) does not install HyperFrames or Node. The engine runs as its own system user, `ckengine`, which can read the code but not change it, and has no sudo rights.
 
 ## Every LLM call the pipeline makes
 
