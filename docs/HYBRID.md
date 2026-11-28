@@ -6,7 +6,7 @@ Clips Kitty Fire Kitty is the web version of [Clips Kitty](https://github.com/Co
 
 ## How AI is used
 
-Every generative AI decision in Clips Kitty Fire Kitty is made by Gemini through Firebase AI Logic, called from the page with the Firebase JS SDK. Choosing the best moments, ranking them, writing titles and hashtags, reading what you ask for, writing animations and driving the app from the AI Chat panel are all Gemini prompts. Each one runs on your device with Gemini Nano in Chrome when it fits (`PREFER_ON_DEVICE`), and in the cloud when it is too long, when your computer can't run Nano, or when the device call fails, in which case our code retries it in the cloud. The AI Chat panel uses cloud Gemini function calling over Clips Kitty's own MCP server. Each answer shows where it ran.
+Every generative AI decision in Clips Kitty Fire Kitty is made by Gemini through Firebase AI Logic, called from the page with the Firebase JS SDK. Choosing the best moments, ranking them, writing titles and hashtags, reading what you ask for and driving the app from the AI Chat panel are all Gemini prompts. Each one runs on your device with Gemini Nano in Chrome when it fits (`PREFER_ON_DEVICE`), and in the cloud when it is too long, when your computer can't run Nano, or when the device call fails, in which case our code retries it in the cloud. The AI Chat panel uses cloud Gemini function calling over Clips Kitty's own MCP server. Each answer shows where it ran.
 
 ## What the server does
 
@@ -65,9 +65,9 @@ The engine is the desktop app's Python engine with one switch, `CLIPS_KITTY_HOST
 - **App Check on every request**, checked with Google's public keys (no service account, no secret). Clip playback uses a signed per-visitor link instead, because a `<video>` tag can't send headers.
 - **Visitors see only their own work**, which is deleted after 24 hours. An allow-list of routes; anything else is "Not part of the web demo."
 - **Uploads (up to 10 minutes) and a sample only.** No downloads from YouTube.
-- **Limits:** one run at a time per visitor, a small queue, 30 AI Chat actions an hour (each tool AI Chat uses counts once, and one message often uses 2 to 4), 3 animations a day.
+- **Limits:** one run at a time per visitor, a small queue, 30 AI Chat actions an hour (each tool AI Chat uses counts once, and one message often uses 2 to 4).
 - **Posting only after a click, and only for the owner.** A visitor's run can never post. The owner unlocks posting with a passphrase; the plan card's button then posts through WoopSocial.
-- **HyperFrames animations** render on the server as a separate `ckrender` user in a systemd sandbox that can't read the engine's secrets or other visitors' files (`deploy/clips-kitty-fire-kitty-render.sh`). Raw HTML from the page is refused. The engine itself runs as its own system user, `ckengine`, which can read the code but not change it, and whose only sudo right is starting that sandbox.
+- **No HyperFrames animations on the web page.** The page offers no animation tools and the guard has no animation routes; the animations stay in the Clips Kitty desktop app. (The setup script in `deploy/` still installs HyperFrames and its sandbox user, `ckrender`.) The engine itself runs as its own system user, `ckengine`, which can read the code but not change it, and whose only sudo right is starting that sandbox.
 
 ## Every LLM call the pipeline makes
 
@@ -80,7 +80,7 @@ All of them go through the bridge, so all are Gemini through Firebase AI Logic. 
 | analysis/fusion.py:1078 | ranking fused clips | yes, on every run with two or more clips |
 | analysis/intent.py:366 | reading your focus words | yes, when you give a focus |
 | analysis/metadata.py:72, :127 | titles, descriptions and hashtags | yes |
-| video/hyperframes.py:527-528 | writing an animation (an HTML document) | yes, when AI Chat asks for a written animation; usually cloud |
+| video/hyperframes.py:527-528 | writing an animation (an HTML document) | no (animations are not offered on the web page) |
 | analysis/clip_edit.py:55 | AI edit of one clip | no (route not offered) |
 | creator/extractor.py:77, :86 | creator learning | no (off in the hosted settings) |
 | multilingual/translate.py:63, multilingual/metadata.py:39 | translation | no (off) |
@@ -103,7 +103,7 @@ All of them go through the bridge, so all are Gemini through Firebase AI Logic. 
 
 ## What existed and what is new
 
-Clips Kitty is an existing open-source desktop app. Built between Nov 11 and Nov 30: the web version, the Gemini-in-your-browser provider, the hybrid on-device and cloud runner, the MCP server over HTTP, the AI Chat panel, HyperFrames animations and the hosted setup. [docs/BUILT-NOV-11-30.md](BUILT-NOV-11-30.md) lists every change.
+Clips Kitty is an existing open-source desktop app. Built between Nov 11 and Nov 30: the web version, the Gemini-in-your-browser provider, the hybrid on-device and cloud runner, the MCP server over HTTP, the AI Chat panel, HyperFrames animations (in the desktop app; the web page does not offer them) and the hosted setup. [docs/BUILT-NOV-11-30.md](BUILT-NOV-11-30.md) lists every change.
 
 ## Licence
 

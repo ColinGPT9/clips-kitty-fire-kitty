@@ -3,7 +3,7 @@
 initialize and its session header, 202 for a notification, 405 for GET and
 DELETE, 403 for a bad Origin, sessions bound to their visitor, the v2
 client's probe falling back, the offered tools only, HUMAN_ONLY refused,
-publish_when_done dropped, html refused, the box_message limit, the plan's
+publish_when_done dropped, the HyperFrames tools hidden, the box_message limit, the plan's
 structured items, and the loopback headers reaching each tool's request."""
 
 import json
@@ -192,7 +192,6 @@ def test_tools_list_is_the_offered_set(client):
     by = {t["name"]: t for t in tools}
     qprops = by["queue_video"]["inputSchema"]["properties"]
     assert "publish_when_done" not in qprops and "watermark" not in qprops and "url" in qprops
-    assert "html" not in by["add_animation"]["inputSchema"]["properties"]
     assert all("handler" not in t for t in tools)
     # The MCP server's own list is untouched.
     full = next(t for t in mcp.TOOLS if t["name"] == "queue_video")
@@ -246,26 +245,26 @@ def test_queue_video_has_no_branding(client, engine):
     assert mcp_http.NO_BRANDING in _text(result)
 
 
-def test_add_animation_refuses_html(client, engine):
+HYPERFRAMES_TOOLS = ("hyperframes_catalog", "hyperframes_guide", "add_animation", "remove_animations")
+
+
+def test_tools_list_has_no_hyperframes_tools(client):
     sid = _session(client)
-    result = _call(client, sid, "add_animation", {"clip_id": 1, "html": "<html></html>"})
-    assert result["isError"] is True and _text(result) == mcp_http.NO_HTML
+    tools = _rpc(client, "tools/list", session=sid).json()["result"]["tools"]
+    names = {t["name"] for t in tools}
+    assert not names & set(HYPERFRAMES_TOOLS)
+    assert not set(mcp_http.OFFERED_TOOLS) & set(HYPERFRAMES_TOOLS)
+    # The desktop MCP server still has every one of them.
+    assert set(HYPERFRAMES_TOOLS) <= {t["name"] for t in mcp.TOOLS}
+
+
+@pytest.mark.parametrize("name", HYPERFRAMES_TOOLS)
+def test_hyperframes_tools_are_not_part_of_the_demo(client, engine, name):
+    sid = _session(client)
+    args = {"clip_id": 1, "block": "lower-third"} if name == "add_animation" else {"clip_id": 1}
+    result = _call(client, sid, name, args)
+    assert result["isError"] is True and _text(result) == "That is not part of the web demo."
     assert engine.calls == []
-
-
-def test_add_animation_block_goes_through(client, engine):
-    engine.answers[("POST", "/clips/1/animations")] = {"overlays": [{"file": "a.mov"}], "overlay": {},
-                                                       "video_id": "local_1", "start_s": 0, "end_s": 30}
-    engine.answers[("POST", "/clips/1/render")] = {"job_id": 9}
-    engine.answers[("GET", "/jobs/9")] = {"status": "done"}
-    engine.answers[("GET", "/videos/local_1/clips")] = [{"id": 2, "start_s": 0, "end_s": 30}]
-    sid = _session(client)
-    result = _call(client, sid, "add_animation", {"clip_id": 1, "block": "lower-third", "model": "ollama/x"})
-    assert "new id is 2" in _text(result)
-    made = next(c for c in engine.calls if c["path"] == "/clips/1/animations")
-    assert made["body"]["block"] == "lower-third" and "model" not in made["body"]
-    render = next(c for c in engine.calls if c["path"] == "/clips/1/render")
-    assert render["body"] == {"render_opts": {"overlays": [{"file": "a.mov"}]}}
 
 
 def test_box_message_limit(client, engine, monkeypatch):

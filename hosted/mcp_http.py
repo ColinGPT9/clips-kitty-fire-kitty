@@ -12,9 +12,11 @@ What changes from the stdio server, all here:
   - Origin must be one of CK_ALLOWED_ORIGINS, else 403 (the spec's MUST);
   - the page sees only OFFERED_TOOLS. HUMAN_ONLY tools answer with the box's
     NEEDS_CLICK (server/agent.py), any other hidden tool "not part of the web
-    demo". queue_video loses publish_when_done (and branding: the demo has
-    none) and takes only the sample or an upload; add_animation refuses raw
-    html; every tools/call counts against the box_message limit.
+    demo". The HyperFrames tools (hyperframes_catalog, hyperframes_guide,
+    add_animation, remove_animations) are hidden: the animations stay in the
+    desktop app. queue_video loses publish_when_done (and branding: the demo
+    has none) and takes only the sample or an upload; every tools/call counts
+    against the box_message limit.
 
 The tools reach the engine over loopback (server.mcp._request), which adds
 the per-boot internal secret and this visitor's id (hosted.context), so the
@@ -41,15 +43,13 @@ from starlette.concurrency import run_in_threadpool
 OFFERED_TOOLS: frozenset[str] = frozenset({
     "list_videos", "list_clips", "job_status", "queue_status", "queue_video",
     "clip_captions", "set_clip_text", "clip_posts", "publish_status", "woopsocial_status",
-    "schedule_clips_plan", "hyperframes_catalog", "hyperframes_guide", "add_animation",
-    "remove_animations",
+    "schedule_clips_plan",
 })
 
 SESSION_S = 2 * 3600
 MAX_SESSIONS = 5000
 
 NOT_IN_DEMO = "That is not part of the web demo."
-NO_HTML = "Use a catalog block or describe the animation."
 NO_DOWNLOADS = "The web demo can't download videos. Upload a file or use the sample."
 NO_BRANDING = "There is no branding in the web demo, so the clips have none."
 TOO_MANY = ("That is the most AI Chat can do in an hour in the web demo. "
@@ -59,7 +59,6 @@ BAD_ORIGIN = "This page is not allowed to use Clips Kitty Fire Kitty's MCP serve
 # Arguments the page's model never sees and never gets to send.
 _HIDDEN_ARGS = {
     "queue_video": ("publish_when_done", "watermark", "watermark_profile_id"),
-    "add_animation": ("html", "model"),
 }
 _SOURCES = ("sample:", "upload:")
 
@@ -143,11 +142,6 @@ def call_tool(name: str, arguments, visitor: str) -> dict:
         branding = [args.pop(k, None) for k in ("watermark", "watermark_profile_id")]
         if any(branding):
             notes.append(NO_BRANDING)
-    if name == "add_animation":
-        if args.get("html"):
-            return mcp._tool_text(NO_HTML, is_error=True)
-        args.pop("html", None)
-        args.pop("model", None)  # the bridge writes it: the page's own Gemini
 
     result: dict = {}
 

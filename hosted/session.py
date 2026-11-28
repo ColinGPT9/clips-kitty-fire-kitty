@@ -24,8 +24,8 @@ router = APIRouter()
 HOSTED_NOTE = (
     "This is Clips Kitty Fire Kitty, the web version of Clips Kitty (built on Clips Kitty for #BuildHybridAI). Videos come from the sample or an upload: "
     "pass url 'sample:<name>' or 'upload:<video_id>' to queue_video. Do not pass branding; "
-    "there is no branding in the web demo. Animations: use a catalog block or describe the "
-    "animation; raw HTML is not accepted. Posting goes through WoopSocial to YouTube with "
+    "there is no branding in the web demo. The web demo has no animations (they are in the "
+    "Clips Kitty desktop app). Posting goes through WoopSocial to YouTube with "
     "schedule_clips_plan."
 )
 
@@ -68,7 +68,6 @@ def limits_payload() -> dict:
         "upload_max_minutes": limits.upload_max_seconds() // 60,
         "uploads_per_day_per_ip": limits.limit("upload_ip")[0],
         "runs_per_day": limits.limit("run_visitor")[0],
-        "animations_per_day": limits.limit("animation")[0],
         "box_messages_per_hour": limits.limit("box_message")[0],
     }
 

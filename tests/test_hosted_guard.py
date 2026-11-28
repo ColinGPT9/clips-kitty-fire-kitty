@@ -1,7 +1,7 @@
 """Clips Kitty Fire Kitty's hosted guard (hosted/guard.py, design section 4).
 
 Every allow-list row, ownership between two visitors, list filtering, the
-signed media pair with download=1, the html refusal, the render body filter,
+signed media pair with download=1, the HyperFrames animation routes closed,
 the owner-only batch, the closed /ws, and the routes that stay 404.
 
 The app is built with CLIPS_KITTY_HOSTED=1 and no `with`, so no worker runs.
@@ -156,7 +156,10 @@ def test_queue_is_unpaused_after_install(hosted):
 def test_anyone_routes(hosted, monkeypatch):
     assert hosted.client.get("/hosted/session", headers=hdr()).status_code == 200
     brief = hosted.client.get("/hosted/agent-brief", headers=hdr()).json()
-    assert "Clips Kitty Fire Kitty" in brief["system"] and "raw HTML is not accepted" in brief["system"]
+    assert "Clips Kitty Fire Kitty" in brief["system"] and "no animations" in brief["system"]
+    assert "raw HTML" not in brief["system"] and "catalog block" not in brief["system"]
+    assert not {t["name"] for t in brief["tools"]} & {"hyperframes_catalog", "hyperframes_guide",
+                                                     "add_animation", "remove_animations"}
     assert hosted.client.get("/woopsocial/status", headers=hdr()).status_code == 200
 
 
@@ -195,7 +198,6 @@ def test_second_visitor_gets_404_on_the_first_ones_things(hosted):
         ("GET", f"/jobs/{job_id}"), ("POST", f"/jobs/{job_id}/retry"), ("DELETE", f"/jobs/{job_id}"),
         ("GET", f"/clips/{clip}/captions"), ("GET", f"/clips/{clip}/words"),
         ("GET", f"/clips/{clip}/posts"), ("DELETE", f"/clips/{clip}"),
-        ("GET", f"/clips/{clip}/animations"),
     ]:
         r = c.request(method, path, headers=hdr(B))
         assert r.status_code == 404, (method, path)
@@ -210,7 +212,6 @@ def test_owner_of_a_clip_can_use_it(hosted):
     c = hosted.client
     assert c.patch(f"/clips/{clip}", json={"title": "mine"}, headers=hdr()).status_code == 200
     assert c.get(f"/clips/{clip}/captions", headers=hdr()).status_code in (200, 404)
-    assert c.get(f"/clips/{clip}/animations", headers=hdr()).status_code == 200
     assert c.post("/cancel", json={"video_id": "local_aaaaaaaaaaaa"}, headers=hdr()).status_code == 200
 
 
@@ -495,88 +496,38 @@ def test_a_normal_body_still_arrives(hosted, monkeypatch):
     assert r.status_code == 200
 
 
-# ---- animations and render -----------------------------------------------------
+# ---- no HyperFrames animations on the web demo -----------------------------------
 
 
-def test_html_animation_is_refused(hosted):
-    (clip,) = hosted.video(A, "local_aaaaaaaaaaaa")
-    r = hosted.client.post(f"/clips/{clip}/animations", json={"html": "<html></html>"}, headers=hdr())
-    assert r.status_code == 400
-    assert r.json()["detail"] == "Use a catalog block or describe the animation."
-
-
-def test_animation_limit_and_body(hosted, monkeypatch):
-    from server import animations_api
-
-    seen = []
-
-    def fake_make(spec, **kw):
-        seen.append(spec)
-        return {"file": "anim1.mov", "start": 0, "duration": 2, "kind": "block", "label": "x", "seconds": 1}
-
-    from video import hyperframes as hf
-
-    monkeypatch.setattr(hf, "make", fake_make)
-    monkeypatch.setattr(animations_api, "_probe", lambda p: ((1080, 1920), 30.0, 10.0))
-    monkeypatch.setenv("CK_LIMIT_ANIMATION", "2")
+def test_animation_routes_are_not_part_of_the_web_demo(hosted, monkeypatch):
+    """The page offers no animations, so none of their routes is on the list,
+    not even for a visitor's own clip or for the owner."""
+    monkeypatch.setenv("CK_OWNER_PASSPHRASE", "pw")
     (clip,) = hosted.video(A, "local_aaaaaaaaaaaa")
     c = hosted.client
-    body = {"block": "title-card", "variables": {"t": "hi"}, "model": "ollama/gemma:7b"}
-    assert c.post(f"/clips/{clip}/animations", json=body, headers=hdr()).status_code == 200
-    assert "model" not in seen[0]
-    assert c.post(f"/clips/{clip}/animations", json=body, headers=hdr()).status_code == 200
-    r = c.post(f"/clips/{clip}/animations", json=body, headers=hdr())
-    assert r.status_code == 429
+    token = c.post("/hosted/owner", json={"passphrase": "pw"}, headers=hdr()).json()["owner_token"]
+    for extra in ({}, {"X-CK-Owner": token}):
+        for method, path, body in [
+            ("GET", "/animations/status", None), ("GET", "/animations/catalog", None),
+            ("GET", "/animations/catalog?block=title-card", None), ("GET", "/animations/guide", None),
+            ("GET", f"/clips/{clip}/animations", None),
+            ("POST", f"/clips/{clip}/animations", {"block": "title-card"}),
+            ("POST", f"/clips/{clip}/render", {"render_opts": {"overlays": []}}),
+        ]:
+            r = c.request(method, path, json=body, headers=hdr(**extra))
+            assert r.status_code == 404, (method, path, r.text)
+            assert r.json()["detail"] == "Not part of the web demo."
 
 
-def test_animation_waits_for_the_render_slot(hosted, monkeypatch):
-    from hosted import limits
-
-    (clip,) = hosted.video(A, "local_aaaaaaaaaaaa")
-    with limits.render_slot():
-        # Another context holds it: this request is refused at once.
-        import contextvars
-
-        ctx = contextvars.Context()
-        r = ctx.run(lambda: hosted.client.post(f"/clips/{clip}/animations",
-                                               json={"block": "x"}, headers=hdr()))
-    assert r.status_code == 429
-
-
-def test_render_body_keeps_only_known_overlays(hosted, monkeypatch):
+def test_animation_routes_are_off_the_allow_list(hosted):
     from hosted import guard
 
-    (clip,) = hosted.video(A, "local_aaaaaaaaaaaa")
-    guard._animation_files[A] = {"mine.mov"}
-    r = hosted.client.post(f"/clips/{clip}/render", json={
-        "start": 1, "end": 99,
-        "render_opts": {"overlays": [{"file": "mine.mov", "start": 0}, {"file": "theirs.mov"}],
-                        "crop": "center", "watermark": {"x": 1}},
-    }, headers=hdr())
-    assert r.status_code == 200, r.text
-    job_id = r.json()["job_id"]
-    d = hosted.db()
-    try:
-        payload = json.loads(d.get_job(job_id)["payload"])
-    finally:
-        d.close()
-    assert payload == {"clip_id": clip, "render_opts": {"overlays": [{"file": "mine.mov", "start": 0}]}}
-    # The render job is the visitor's own now.
-    assert hosted.client.get(f"/jobs/{job_id}", headers=hdr()).status_code == 200
-    assert hosted.client.get(f"/jobs/{job_id}", headers=hdr(B)).status_code == 404
-
-
-def test_render_of_someone_elses_clip_is_404(hosted):
-    (clip,) = hosted.video(A, "local_aaaaaaaaaaaa")
-    r = hosted.client.post(f"/clips/{clip}/render", json={"render_opts": {"overlays": []}}, headers=hdr(B))
-    assert r.status_code == 404
-
-
-def test_animation_catalog_routes_are_open(hosted):
-    from hosted import guard
-
-    for path in ("/animations/status", "/animations/catalog", "/animations/guide"):
-        guard.decide({"method": "GET", "path": path, "ck_visitor": None, "headers": []})
+    for method, path in [("GET", "/animations/status"), ("GET", "/animations/catalog"),
+                         ("GET", "/animations/guide"), ("GET", "/clips/1/animations"),
+                         ("POST", "/clips/1/animations"), ("POST", "/clips/1/render")]:
+        with pytest.raises(guard.Deny):
+            guard.decide({"method": method, "path": path, "ck_visitor": A, "ck_internal": True,
+                          "headers": [], "query_string": b""})
 
 
 # ---- posting ---------------------------------------------------------------
@@ -672,12 +623,6 @@ def test_every_offered_mcp_tool_gets_past_the_guard(hosted, monkeypatch):
 
     (clip,) = hosted.video(A, "local_aaaaaaaaaaaa")
     job_id = hosted.job(A, "local_aaaaaaaaaaaa")
-    from server import animations_api
-    from video import hyperframes as hf
-
-    monkeypatch.setattr(hf, "make", lambda spec, **kw: {"file": "a.mov", "start": 0, "duration": 2,
-                                                        "kind": "block", "label": "x", "seconds": 1})
-    monkeypatch.setattr(animations_api, "_probe", lambda p: ((1080, 1920), 30.0, 10.0))
     calls = []
 
     def through_app(method, path, body=None, timeout=60.0):
@@ -693,17 +638,13 @@ def test_every_offered_mcp_tool_gets_past_the_guard(hosted, monkeypatch):
         return r.json() if r.content else {}
 
     monkeypatch.setattr(mcp, "_request", through_app)
-    # add_animation waits for the re-render: no real waiting here.
-    monkeypatch.setattr(mcp, "_sleep", lambda s: None)
-    monkeypatch.setattr(mcp, "RENDER_WAIT_SECONDS", 1)
     args = {
         "list_videos": {}, "list_clips": {"video_id": "local_aaaaaaaaaaaa"}, "job_status": {"job_id": job_id},
         "queue_status": {}, "queue_video": {"url": "upload:local_aaaaaaaaaaaa"},
         "clip_captions": {"clip_id": clip}, "clip_posts": {"clip_id": clip}, "publish_status": {"clip_id": clip},
         "set_clip_text": {"clip_id": clip, "title": "new title"},
         "schedule_clips_plan": {"video_id": "local_aaaaaaaaaaaa"},
-        "woopsocial_status": {}, "hyperframes_catalog": {}, "hyperframes_guide": {},
-        "add_animation": {"clip_id": clip, "block": "title-card"}, "remove_animations": {"clip_id": clip},
+        "woopsocial_status": {},
     }
     with context.use(A):
         for tool in mcp.TOOLS:
@@ -717,6 +658,5 @@ def test_every_offered_mcp_tool_gets_past_the_guard(hosted, monkeypatch):
     assert calls and not guard_404, guard_404
     print(calls)
     reached = {(c[0], c[1]) for c in calls if c[2] < 400}
-    for want in [("GET", "/videos"), ("POST", "/jobs"), ("PATCH", f"/clips/{clip}"),
-                 ("POST", f"/clips/{clip}/animations"), ("POST", f"/clips/{clip}/render")]:
+    for want in [("GET", "/videos"), ("POST", "/jobs"), ("PATCH", f"/clips/{clip}")]:
         assert want in reached, (want, calls)

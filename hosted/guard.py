@@ -20,14 +20,14 @@ ownership; this layer lets them through with a visitor):
     GET  /clips/{id}/captions|words|posts|publish      own or public
     GET  /media/{id}, /media/preview/{id}              media token, own or public;
                                                        &download=1 adds Content-Disposition
-    GET  /animations/status|catalog|guide              anyone
-    GET  /clips/{id}/animations                        own
-    POST /clips/{id}/animations                        own; html refused; 3 a day; one at a time
-    POST /clips/{id}/render                            own; body keeps only render_opts.overlays
     GET  /woopsocial/status, POST /woopsocial/batch/plan  anyone, own (or public) clips
     POST /woopsocial/batch                             owner token only, else 403
     /ws                                                closed
     everything else                                    404
+
+The HyperFrames animation routes (/animations/*, /clips/{id}/animations and
+the re-render that adds or removes one, /clips/{id}/render) are not on the
+list: the web demo does not offer animations; they stay in the desktop app.
 """
 
 from __future__ import annotations
@@ -41,7 +41,6 @@ from hosted import RUNTIME, limits, owner, visitors
 NOT_HERE = "Not part of the web demo."
 OWNER_ONLY = ("Posting is on only for the app's owner in this demo. "
               "In the desktop app this button posts to your accounts.")
-NO_HTML = "Use a catalog block or describe the animation."
 BODY_MAX = 1024 * 1024
 # Every other request's body (POST /mcp, /hosted/run, /hosted/owner, a prompt's
 # answer): read here with this cap, so none can fill the engine's memory. Only
@@ -53,9 +52,6 @@ STREAMED = {("PUT", "/hosted/upload")}
 JOB_PRIVATE = ("log_path", "payload")
 # What only the owner sees of the WoopSocial status.
 WOOP_PRIVATE = ("key_tail", "project_id", "storage")
-
-_animation_files: dict[str, set[str]] = {}
-
 
 class Deny(Exception):
     def __init__(self, status: int, detail: str):
@@ -92,8 +88,7 @@ def _anyone(ctx, m, plan):
     return None
 
 
-for _path in ("/hosted/session", "/hosted/agent-brief", "/animations/status",
-              "/animations/catalog", "/animations/guide"):
+for _path in ("/hosted/session", "/hosted/agent-brief"):
     rule("GET", _path)(_anyone)
 
 
@@ -331,75 +326,6 @@ def _media(ctx, m, plan):
         plan.headers.append(
             (b"content-disposition", f'attachment; filename="clips-kitty-fire-kitty-clip-{clip_id}.mp4"'.encode())
         )
-
-
-@rule("GET", r"/clips/(\d+)/animations")
-def _get_animations(ctx, m, plan):
-    _own_clip(ctx, int(m.group(1)))
-
-
-@rule("POST", r"/clips/(\d+)/animations")
-def _make_animation(ctx, m, plan):
-    _own_clip(ctx, int(m.group(1)))
-    visitor = ctx["visitor"]
-
-    def check(body: dict) -> dict:
-        if body.get("html"):
-            raise Deny(400, NO_HTML)
-        if not (body.get("block") or body.get("request")):
-            raise Deny(400, NO_HTML)
-        if not limits.allow("animation", visitor):
-            raise Deny(429, "That is all the animations for today on this page.")
-        # The model is the hosted one (animations_api.llm_for), never the caller's.
-        return {k: v for k, v in body.items() if k in ("block", "variables", "request", "start", "duration")}
-
-    def remember(status, data):
-        if status == 200 and isinstance(data, dict):
-            name = str((data.get("overlay") or {}).get("file") or "")
-            if name:
-                _animation_files.setdefault(visitor, set()).add(name)
-        return data
-
-    plan.body = check
-    plan.response = remember
-    plan.slot = True
-
-
-def _clip_overlay_files(clip_id: int) -> set[str]:
-    def read(d):
-        row = d.conn.execute("SELECT render_opts FROM clips WHERE id = ?", (clip_id,)).fetchone()
-        try:
-            opts = json.loads(row[0]) if row and row[0] else {}
-        except ValueError:
-            opts = {}
-        return {str(o.get("file")) for o in (opts.get("overlays") or []) if isinstance(o, dict)}
-    return _with_db(read)
-
-
-@rule("POST", r"/clips/(\d+)/render")
-def _render(ctx, m, plan):
-    clip_id = int(m.group(1))
-    _own_clip(ctx, clip_id)
-    visitor = ctx["visitor"]
-
-    def check(body: dict) -> dict:
-        overlays = ((body.get("render_opts") or {}).get("overlays")) if isinstance(body.get("render_opts"), dict) else None
-        if not isinstance(overlays, list):
-            overlays = []
-        known = _animation_files.get(visitor, set()) | _clip_overlay_files(clip_id)
-        kept = [o for o in overlays if isinstance(o, dict) and str(o.get("file") or "") in known]
-        if not limits.allow("clip_render", visitor):
-            raise Deny(429, "That is all the re-renders for today on this page.")
-        return {"render_opts": {"overlays": kept}}
-
-    def own_job(status, data):
-        if status == 200 and isinstance(data, dict) and data.get("job_id"):
-            vid = _with_db(lambda d: visitors.clip_video(d, clip_id)) or ""
-            _with_db(lambda d: visitors.add(d, visitor, vid, int(data["job_id"])))
-        return data
-
-    plan.body = check
-    plan.response = own_job
 
 
 def _clips_visible(ctx, body: dict) -> None:

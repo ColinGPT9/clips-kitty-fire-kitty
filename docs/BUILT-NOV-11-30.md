@@ -41,6 +41,8 @@ From `git log --reverse 2ea80d31..HEAD`, star-goal and badge commits left out.
 | Nov 27 | 84eadac7 | Merge of the text box branch into the HyperFrames branch | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
 | Nov 27 | c0eed694 | AI Chat: a HyperFrames Try example | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
 
+The hosted page (Clips Kitty Fire Kitty) does not offer the HyperFrames animations; they stay in the desktop app.
+
 ### Fixes and other changes to the app
 
 | Date | Commit | What | PR |
