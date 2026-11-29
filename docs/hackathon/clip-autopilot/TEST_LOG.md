@@ -50,11 +50,11 @@ the focused regression and complete expanded platform set passed.
 See COMPLETION_AUDIT.md for scope and pending live requirements.
 
 GitHub CI run 41009213725 and CodeQL run 41009213567 both passed on
-`2449f34`. The subsequent backfill-provenance fix has a failing-then-passing
+`6ebebfb`. The subsequent backfill-provenance fix has a failing-then-passing
 regression and its complete local gates passed as recorded above. Replacement
 GitHub checks must be inspected on that fix's head before claiming it green.
 
-On `bcb7822`, CodeQL run 41122350657 passed, and all CI jobs except Python
+On `cb8d105`, CodeQL run 41122350657 passed, and all CI jobs except Python
 passed in run 41122350788. Python exposed the midnight scheduler bug described
 above. This is a production correction, not a removed or weakened assertion;
 the test now fixes its clock and covers additional boundary/platform cases.
@@ -63,10 +63,10 @@ recorded above. Inspect the replacement head's PR Checks tab for GitHub status.
 
 ## October 31: merged code and actual app preflight
 
-- PR #204 merged into the entry branch as `6eb02395`; #202 then merged into
-  main as `0963ff2e`. The separately authorized first-entry documentation PR
-  #199 merged as `f88bea2c`; this follow-up changes no first-entry files.
-- Post-merge main commit `f88bea2c40d33b945619c14597e1d25db074cc91` passed
+- PR #204 merged into the entry branch as `d8e87d49`; #202 then merged into
+  main as `ed679bd5`. The separately authorized first-entry documentation PR
+  #199 merged as `fd29acb7`; this follow-up changes no first-entry files.
+- Post-merge main commit `fd29acb7dd662b3ba56490b8fcc8aa6db64a86cd` passed
   [CI](https://github.com/ColinGPT9/clips-studio/actions/runs/41173928365)
   and [CodeQL](https://github.com/ColinGPT9/clips-studio/actions/runs/41173928295).
   Python, plugin platform, Windows SDK, desktop and website jobs passed;
@@ -230,11 +230,11 @@ build, viewer-channel, Connected Accounts, watch-detector, text-updates and
 job-watch recovery checks passed. The final full suite passed with 5,515
 passed, ten skipped, zero failures/errors in 14m14s. The exact expanded
 platform run took 5m37s. Saved JUnit reports confirm both totals. GitHub
-follow-up checks passed on `275edf671af96b45090c052049fe77fa1bd5043b`:
+follow-up checks passed on `937f1aee3019b440b889d1349b04dabd0fca0ad2`:
 [CI](https://github.com/ColinGPT9/clips-studio/actions/runs/41256603085)
 and [CodeQL](https://github.com/ColinGPT9/clips-studio/actions/runs/41256602980).
 All six CI jobs and both CodeQL analyses passed before PR #205 merged as
-`fb1b002b33356afe10ac65b0c1687021fc7ed053`. The earlier main CI links
+`2c1b3e829d4f6009034a011283681a472e9a575a`. The earlier main CI links
 apply to the merged base, not these follow-up checks.
 
 ### Published brand Reel and contest video handoff
@@ -264,7 +264,7 @@ that the complete submission is finished.
 ## Optional Clip updates add-on
 
 Branch: `feature/clip-autopilot-text-updates`, based on fetched entry head
-`6326b19`. The session ID and official protocol sources are in TEXT_UPDATES.md.
+`a8cee42`. The session ID and official protocol sources are in TEXT_UPDATES.md.
 All results in this section are offline unless explicitly marked live.
 
 | Check | Result | Evidence |

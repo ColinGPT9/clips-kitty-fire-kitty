@@ -1,6 +1,6 @@
 # New work: Clip Autopilot
 
-Base: `8dab0ce` from `origin/main`, fetched before creating
+Base: `f57f40d` from `origin/main`, fetched before creating
 `feature/twitch-clip-autopilot` on 2026-10-30.
 
 ## This entry
@@ -38,20 +38,20 @@ Base: `8dab0ce` from `origin/main`, fetched before creating
 
 ## Entry commits
 
-- `0ce7a9c` — Add Twitch viewer clip autopilot with whole-clip rendering and bounded scheduling.
-- `028ed0c` — Return readable errors when Twitch clip channel lookup fails.
-- `a6af8e3` — Document Clip Autopilot entry and verification.
-- `2449f34` — Test automatic clip scheduling and keep lightweight CI independent.
-- `bcb7822` — Preserve backfill provenance while clip queue is full.
+- `a3eefc1` — Add Twitch viewer clip autopilot with whole-clip rendering and bounded scheduling.
+- `6771d0b` — Return readable errors when Twitch clip channel lookup fails.
+- `e568e55` — Document Clip Autopilot entry and verification.
+- `6ebebfb` — Test automatic clip scheduling and keep lightweight CI independent.
+- `cb8d105` — Preserve backfill provenance while clip queue is full.
 - Fix commit titled `Keep shared clip schedules unique across midnight` — enforces actual-day budgets, reserved-time gaps, one slot per clip across platforms and local start times through daylight saving.
 
-Exact self-inclusive history: `git log --oneline 8dab0ce..feature/twitch-clip-autopilot`.
+Exact self-inclusive history: `git log --oneline f57f40d..feature/twitch-clip-autopilot`.
 Do not count earlier main-branch work.
 
 ## Optional approval add-on
 
 Branch `feature/clip-autopilot-text-updates` starts at fetched entry commit
-`6326b19`, with the PR targeting `feature/twitch-clip-autopilot`.
+`a8cee42`, with the PR targeting `feature/twitch-clip-autopilot`.
 The add-on adds an off-by-default approval/event ledger, shared decision
 helpers, the Away gate, a Discord Gateway bot, bounded local-model wording
 and typed intent reading, guarded internal routes, global approval cards,
@@ -64,10 +64,10 @@ TEXT_UPDATES.md records this session ID, the protocol check and setup.
 
 ## Follow-up from actual desktop testing
 
-Branch `followup/clip-autopilot-live-evidence` is based on main `f88bea2c`,
+Branch `followup/clip-autopilot-live-evidence` is based on main `fd29acb7`,
 which contains merged PRs #202, #204 and the separately authorized #199.
-Commit `6be3d55` records the actual merged-code preflight; `275edf67`
-implements the live-test fixes. PR #205 merged both as `fb1b002b` after all
+Commit `af33933` records the actual merged-code preflight; `937f1aee`
+implements the live-test fixes. PR #205 merged both as `2c1b3e82` after all
 six CI jobs and both CodeQL analyses passed.
 The follow-up fixes recovery from missed terminal job events during watch
 activity, distinguishes provider account limits from credit errors, displays

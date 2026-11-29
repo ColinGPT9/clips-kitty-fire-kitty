@@ -12,34 +12,34 @@ Clips Kitty 2.1.0, a Windows desktop app: the pipeline (Whisper transcription, t
 
 ```
 git log -1 --before=2026-11-11T00:00 HEAD
-2ea80d31  2026-11-05  fix(i18n): translate UI attributes across components (#217)
+24edc484  2026-11-05  fix(i18n): translate UI attributes across components (#217)
 ```
 
-781 commits lead up to it. (The next commit, 8990e4ae "Update GitHub star goal to 250", was made at 00:00:31 on Nov 11 and is a star-goal commit, so it is left out below.)
+781 commits lead up to it. (The next commit, b4815304 "Update GitHub star goal to 250", was made at 00:00:31 on Nov 11 and is a star-goal commit, so it is left out below.)
 
 ## 2. Built Nov 11 to 30 in Clips Kitty (then carried into Clips Kitty Fire Kitty)
 
-From `git log --reverse 2ea80d31..HEAD`, star-goal and badge commits left out.
+From `git log --reverse 24edc484..HEAD`, star-goal and badge commits left out.
 
 ### The text box and HyperFrames (the two pieces Clips Kitty Fire Kitty builds on)
 
 | Date | Commit | What | PR |
 |---|---|---|---|
-| Nov 22 | bd763992 | MCP: `start_queue` and `clip_posts` tools for AI agents | [#288](https://github.com/ColinGPT9/clips-studio/pull/288) |
-| Nov 25 | 6305bb66 | The text box (Ask Clips Kitty) drives the MCP tools: its own model picker, posting only on a click, `set_clip_text` | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
-| Nov 25 | 3c8a3a47 | Check the box's key with the catalog's provider id (CodeQL) | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
-| Nov 25 | 4614c070 | The box on the Clip Editor page too, one conversation, plain replies | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
-| Nov 25 | 61fc8ca9 | Fixes from the box's app test | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
-| Nov 25 | f2595d90 | The box becomes one docked panel (AI Chat) with three model dropdowns | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
-| Nov 25 | 9590a042 | Animations on clips with HyperFrames, as published (`add_animation`) | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
-| Nov 25 | 6a2eaddd | HyperFrames: check a block's words, a working start for written animations | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
-| Nov 25 | 395b642a | Update the box test's stand-in for the page context argument | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
-| Nov 25 | 98498eaa, 3a5bb246, d37f42cb, 461c969b | Merges of the text box branch into the HyperFrames branch | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
-| Nov 26 | 91e77998 | Check weekly for new HyperFrames versions | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
-| Nov 26 | 12f74a81 | Run the HyperFrames check on pull requests that change its pins | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
-| Nov 27 | 4ba2267b | AI Chat: the click-through fixes from the editor build | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
-| Nov 27 | 84eadac7 | Merge of the text box branch into the HyperFrames branch | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
-| Nov 27 | c0eed694 | AI Chat: a HyperFrames Try example | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
+| Nov 22 | 6d791065 | MCP: `start_queue` and `clip_posts` tools for AI agents | [#288](https://github.com/ColinGPT9/clips-studio/pull/288) |
+| Nov 25 | 7b0e1a7f | The text box (Ask Clips Kitty) drives the MCP tools: its own model picker, posting only on a click, `set_clip_text` | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
+| Nov 25 | db07c67b | Check the box's key with the catalog's provider id (CodeQL) | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
+| Nov 25 | 591e6211 | The box on the Clip Editor page too, one conversation, plain replies | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
+| Nov 25 | d82e1d4f | Fixes from the box's app test | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
+| Nov 25 | 733141c7 | The box becomes one docked panel (AI Chat) with three model dropdowns | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
+| Nov 25 | 2d64e002 | Animations on clips with HyperFrames, as published (`add_animation`) | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
+| Nov 25 | 23782203 | HyperFrames: check a block's words, a working start for written animations | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
+| Nov 25 | a530a752 | Update the box test's stand-in for the page context argument | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
+| Nov 25 | fab113d4, ccb789bd, 75e1ecee, 1941095b | Merges of the text box branch into the HyperFrames branch | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
+| Nov 26 | b5fce33d | Check weekly for new HyperFrames versions | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
+| Nov 26 | 52302f44 | Run the HyperFrames check on pull requests that change its pins | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
+| Nov 27 | de837f61 | AI Chat: the click-through fixes from the editor build | [#304](https://github.com/ColinGPT9/clips-studio/pull/304) |
+| Nov 27 | 6ebc98cf | Merge of the text box branch into the HyperFrames branch | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
+| Nov 27 | a79adcbc | AI Chat: a HyperFrames Try example | [#305](https://github.com/ColinGPT9/clips-studio/pull/305) |
 
 The hosted page (Clips Kitty Fire Kitty) does not offer the HyperFrames animations; they stay in the desktop app.
 
@@ -47,26 +47,26 @@ The hosted page (Clips Kitty Fire Kitty) does not offer the HyperFrames animatio
 
 | Date | Commit | What | PR |
 |---|---|---|---|
-| Nov 14 | 396b7168 | Drop the alpha wording: Clips Kitty is a stable release | [#241](https://github.com/ColinGPT9/clips-studio/pull/241) |
-| Nov 17 | 29fdbd93 | A GTA 6 stream clipping guide on the gaming page | [#252](https://github.com/ColinGPT9/clips-studio/pull/252) |
-| Nov 20 | 6a17ad3a | Keep every chosen setting for a video added with Upload video file | [#274](https://github.com/ColinGPT9/clips-studio/pull/274) |
-| Nov 20 | f65f29b0 | Turn the end card off by default | [#275](https://github.com/ColinGPT9/clips-studio/pull/275) |
-| Nov 20 | eeba3f89 | Bundle the GTA 6 plugin's 0.5.3 listing | [#276](https://github.com/ColinGPT9/clips-studio/pull/276) |
-| Nov 20 | 22beb008 | Let the catalog list apps built from Clips Kitty's own code | [#277](https://github.com/ColinGPT9/clips-studio/pull/277) |
-| Nov 20 | 868c073e | Pin every GitHub Action to a commit | [#278](https://github.com/ColinGPT9/clips-studio/pull/278) |
-| Nov 22 | 92ce3210 | Make clips with FFmpeg 9, and fail a run whose clips all fail | [#286](https://github.com/ColinGPT9/clips-studio/pull/286) |
+| Nov 14 | 20b282a8 | Drop the alpha wording: Clips Kitty is a stable release | [#241](https://github.com/ColinGPT9/clips-studio/pull/241) |
+| Nov 17 | a1e6b40d | A GTA 6 stream clipping guide on the gaming page | [#252](https://github.com/ColinGPT9/clips-studio/pull/252) |
+| Nov 20 | 10855c8c | Keep every chosen setting for a video added with Upload video file | [#274](https://github.com/ColinGPT9/clips-studio/pull/274) |
+| Nov 20 | dc541d8c | Turn the end card off by default | [#275](https://github.com/ColinGPT9/clips-studio/pull/275) |
+| Nov 20 | f2e34a14 | Bundle the GTA 6 plugin's 0.5.3 listing | [#276](https://github.com/ColinGPT9/clips-studio/pull/276) |
+| Nov 20 | e940a112 | Let the catalog list apps built from Clips Kitty's own code | [#277](https://github.com/ColinGPT9/clips-studio/pull/277) |
+| Nov 20 | 71e32f06 | Pin every GitHub Action to a commit | [#278](https://github.com/ColinGPT9/clips-studio/pull/278) |
+| Nov 22 | b52f8ca2 | Make clips with FFmpeg 9, and fail a run whose clips all fail | [#286](https://github.com/ColinGPT9/clips-studio/pull/286) |
 
 ### README pictures (direct commits, no pull request)
 
 | Date | Commit | What |
 |---|---|---|
-| Nov 17 | 54812471 | Show the GTA 6 reaction clipping demo above basketball |
-| Nov 17 | f6470f30 | Clips Kitty branding on the gaming stream GIF |
-| Nov 17 | 4cb52c92 | Show the gaming layout picker in the README |
-| Nov 17 | 51afd4c4 | Center the webcam in the gaming layout screenshot |
-| Nov 17 | 9dfda64c | Link the gaming demo GIF to the setup guide |
-| Nov 17 | b432efdd | Make the GIF's setup guide button easier to see |
-| Nov 17 | 7047e42d | Reduce the size of the setup guide button |
+| Nov 17 | 0ce46953 | Show the GTA 6 reaction clipping demo above basketball |
+| Nov 17 | 5aad83b3 | Clips Kitty branding on the gaming stream GIF |
+| Nov 17 | 9673f24d | Show the gaming layout picker in the README |
+| Nov 17 | 1ba0cadd | Center the webcam in the gaming layout screenshot |
+| Nov 17 | 9cecec6b | Link the gaming demo GIF to the setup guide |
+| Nov 17 | 48daccec | Make the GIF's setup guide button easier to see |
+| Nov 17 | 7d4e9e53 | Reduce the size of the setup guide button |
 
 ## 3. Built Nov 11 to 30 in Clips Kitty Fire Kitty only
 
@@ -86,7 +86,7 @@ Everything below is new in this repo and sits behind the hosted switch (`CLIPS_K
 The commit list for this part is added at the submission tag (`buildhybridai-2026`):
 
 ```
-git log --reverse c0eed694..buildhybridai-2026
+git log --reverse a79adcbc..buildhybridai-2026
 ```
 
 Every AI step in the hosted version, speech to text included, is made by Gemini through Firebase AI Logic. The server runs no AI model and holds no model file: the facecam and game areas come from the boxes the visitor places, and FFmpeg cuts and renders.

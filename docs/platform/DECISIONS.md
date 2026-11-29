@@ -174,7 +174,7 @@ One entry per judgment call: what was decided, the alternatives, why, and how to
 
 ## D25 · The compatibility check runs plugin code, so it isn't automatic yet
 
-**Decided:** `scripts/check_compatibility.py` installs a listed version with the plugin manager, checks its requirements (no graphics card, a Python if it needs one, its models up to 2 GB), runs it on a generated 40-second video through the app's runner, and records each check. It is run by hand on a throwaway machine; there is no CI job for it. The official example passed in this session's sandbox at 1f7f3c3 on Clips Kitty 2.0.0.
+**Decided:** `scripts/check_compatibility.py` installs a listed version with the plugin manager, checks its requirements (no graphics card, a Python if it needs one, its models up to 2 GB), runs it on a generated 40-second video through the app's runner, and records each check. It is run by hand on a throwaway machine; there is no CI job for it. The official example passed in this session's sandbox at 5743e1e on Clips Kitty 2.0.0.
 **Alternatives:** a CI job on every listing pull request. A plugin under test runs with the job's rights and could rewrite the results file the same job uploads, so this needs one isolated job per plugin and a separate job that only accepts its own record; designed, not built.
 **Why:** a "Compatible" label a plugin could award itself would be worse than none.
 **Undo:** delete `stats/compatibility.json` records; the badge disappears on the next build.

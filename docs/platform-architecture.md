@@ -1,6 +1,6 @@
 # Clips Kitty open platform: architecture
 
-Phase 1 of the overnight brief (`docs/platform/BRIEF.md` §8). It builds on [`docs/platform-research.md`](platform-research.md) (the decisions and their evidence) and [`docs/platform/repo-map.md`](platform/repo-map.md) (the code as it is, with file paths). Written 2026-10-06 against `main` at `1d13723`, and corrected the same day after an independent review (brief §9); what the review found and what changed is at the end, under [Review](#review-brief-9). File and line references are to `1d13723`.
+Phase 1 of the overnight brief (`docs/platform/BRIEF.md` §8). It builds on [`docs/platform-research.md`](platform-research.md) (the decisions and their evidence) and [`docs/platform/repo-map.md`](platform/repo-map.md) (the code as it is, with file paths). Written 2026-10-06 against `main` at `4950107`, and corrected the same day after an independent review (brief §9); what the review found and what changed is at the end, under [Review](#review-brief-9). File and line references are to `4950107`.
 
 **The short version.** Nothing is replaced. The engine (`main.py serve`, `server/api.py create_app`), its HTTP API, its single job worker (`server/jobs.py`) and its one pipeline function (`core/pipeline.py process_video`) stay as they are. The platform adds four small things around them:
 
@@ -596,7 +596,7 @@ An agent that had not seen the drafting reviewed this document and the research 
 | `huggingface_hub` as a direct dependency | minor | plain HTTPS instead (§8.6) |
 | Git clone hardening underspecified | minor | no submodules, `core.symlinks=false`, symlinks refused, archive preferred (Phase 6) |
 | Overclaims (in-process ecosystems, the render-worker precedent, "unchanged" dogfooding) | minor | reworded (§8.5, reuse table, §8.11) |
-| Ten wrong references | minor | corrected; references are to `1d13723` |
+| Ten wrong references | minor | corrected; references are to `4950107` |
 | An invented-looking repository, an unconfirmed Overwolf attribution, folder-only citations | minor | fixed in the research document |
 | No signal for a plugin broken by a game patch | minor | optional "tested with" note; broken versions delisted (§8.8) |
 

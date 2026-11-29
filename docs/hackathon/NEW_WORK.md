@@ -12,7 +12,7 @@ the actual changes; these records are evidence, not an organizer eligibility dec
 
 | Contribution | Date (author offset preserved) | Commit |
 |---|---|---|
-| Twitch connected accounts, the plugin account gateway and stream workflows (#182) | 2026-10-25T13:45:42-04:00 | [c93ca98](https://github.com/ColinGPT9/clips-studio/commit/c93ca98b9c597260e38a907e401b5f003f4b3e3f) |
+| Twitch connected accounts, the plugin account gateway and stream workflows (#182) | 2026-10-25T13:45:42-04:00 | [ae3e9c7](https://github.com/ColinGPT9/clips-studio/commit/ae3e9c78cfb51443bd9d93fe4e5c35a81ef0df3f) |
 | Bind Twitch recordings to viewer nominations in desktop | 2026-10-26T17:06:49-04:00 | [9c4543f](https://github.com/ColinGPT9/clips-studio/commit/9c4543fe5be3c1a526dabfd716f72a49a9c4545b) |
 | Allow viewer-authorized EventSub on selected public channels | 2026-10-27T12:20:40-04:00 | [c613304](https://github.com/ColinGPT9/clips-studio/commit/c6133044942eca07eef60aa1fa483e454cfe0275) |
 | Collect Twitch nominations from a viewer-selected channel | 2026-10-27T15:40:26-04:00 | [d766dc9](https://github.com/ColinGPT9/clips-studio/commit/d766dc9288da970ad82ee7e0ac6534c8760c0251) |

@@ -32,7 +32,7 @@ latest instruction. Offline results below do not prove live-service success.
 
 | ID | Date | Result | Evidence | Notes |
 |---|---|---|---|---|
-| 1.3 | 2026-10-26 | pass (offline) | `pytest tests/test_woopsocial.py tests/test_woopsocial_api.py tests/test_woopsocial_once.py tests/test_publish_followup.py tests/test_clip_posts.py`: 166 passed on base `4803dad` | Existing client/API, once-only and post-state coverage; no real publish attempted. |
+| 1.3 | 2026-10-26 | pass (offline) | `pytest tests/test_woopsocial.py tests/test_woopsocial_api.py tests/test_woopsocial_once.py tests/test_publish_followup.py tests/test_clip_posts.py`: 166 passed on base `585733a` | Existing client/API, once-only and post-state coverage; no real publish attempted. |
 | 4.10-regression | 2026-10-26 | pass (offline) | `test_stopping_desktop_events_leaves_nomination_consumer_running`; failed before fix | Desktop DELETE releases its own consumer instead of stopping every listener. Live recovery remains unverified. |
 | 4.7-non-live | 2026-10-26 | pass (offline) | `test_non_live_online_event_does_not_start_nomination_timeline`: four parameters failed before fix | Explicit non-live broadcasts are ignored; legacy envelopes without type remain compatible. |
 | 4.11/4.12-regression | 2026-10-26 | pass (offline) | `tests/test_stream_workflows_recordings.py` | Own-owner/stream matching, bounded persisted backoff, restart, missed offline transition, expiry and explicit retry; identity discovery does not verify clock alignment. Filename follows the existing CI collection pattern. |

@@ -1,6 +1,6 @@
 # Overnight report: Clips Kitty open platform
 
-Branch `claude/open-platform-w4eh9g`, from `main` at 1d13723. Brief: [BRIEF.md](BRIEF.md). Every decision in full: [DECISIONS.md](DECISIONS.md). Phase by phase, with test counts: [PROGRESS.md](PROGRESS.md).
+Branch `claude/open-platform-w4eh9g`, from `main` at 4950107. Brief: [BRIEF.md](BRIEF.md). Every decision in full: [DECISIONS.md](DECISIONS.md). Phase by phase, with test counts: [PROGRESS.md](PROGRESS.md).
 
 ## Where things stand
 
