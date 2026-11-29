@@ -132,6 +132,8 @@ def transcribe(video_path: Path, video_id: str, transcript_dir: Path, online: di
                     if not start <= s < own_end:   # the overlap is context; a phrase belongs where it starts
                         continue
                     if segments and s < segments[-1].end:   # overlaps the last part's final phrase
+                        if segments[-1].end - s > (e - s) / 2:
+                            continue   # mostly the same speech again: keep the first copy, never repeat words
                         s = segments[-1].end
                     if e > s:
                         segments.extend(_shape(s, e, seg["text"]))

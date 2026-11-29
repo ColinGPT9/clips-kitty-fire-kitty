@@ -178,6 +178,27 @@ def test_a_phrase_across_a_part_boundary_keeps_its_whole_text(loud_video, page, 
                    (119.0, 122.0, "Oh no."), (123.0, 124.0, "Yes.")]
 
 
+def test_a_boundary_sentence_split_differently_by_the_next_part_is_not_repeated(loud_video, page, tmp_path):
+    """Part 1 keeps a whole sentence from 58 to 63 s. Part 2 hears the same
+    speech but splits it: its first half starts at 58.2 s (before its own
+    window, dropped) and its second half runs 60.5-63.8 s. Pushing that half
+    to 63 s would repeat "he just ran me over.", so it is dropped. The next
+    phrase (after part 2's own overlap push, 63.8-66 s) is new speech and is
+    kept. A phrase that only grazes the kept one is still pushed and kept (see
+    the test above: 63.5 s pushed to 64 s)."""
+    calls, answers = page
+    sentence = "I can't believe he just ran me over."
+    answers += [
+        {"language": "en", "segments": [{"start": 58.0, "end": 63.0, "text": sentence}]},
+        {"language": "en", "segments": [{"start": 4.2, "end": 6.5, "text": "I can't believe"},
+                                        {"start": 6.5, "end": 9.8, "text": "he just ran me over."},
+                                        {"start": 8.8, "end": 12.0, "text": "Wow, okay."}]},
+    ]
+    segments = _run(loud_video, tmp_path)
+    got = [(s.start, s.end, s.text) for s in segments]
+    assert got == [(58.0, 63.0, sentence), (63.8, 66.0, "Wow, okay.")]
+
+
 def test_words_spread_by_length():
     words = browser.spread_words("a bbb.", 10.0, 15.0)
     assert words == [{"start": 10.0, "end": 11.0, "word": "a"}, {"start": 11.0, "end": 15.0, "word": "bbb."}]
