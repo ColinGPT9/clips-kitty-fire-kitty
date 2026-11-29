@@ -202,6 +202,8 @@ export default function GamingLayoutEditor({
   settings,
   remember: rememberInitially,
   canRemember = true,
+  frames,
+  noEngine = false,
   onClose,
   onDone
 }: {
@@ -211,6 +213,14 @@ export default function GamingLayoutEditor({
   settings: GamingSettings
   remember: boolean
   canRemember?: boolean
+  /** The web page (Clips Kitty Fire Kitty): stills of the person's own file
+   *  as data: URLs, keyed by the FRAMES fractions, in place of the engine's
+   *  frame route. Absent on the desktop. */
+  frames?: Record<number, string>
+  /** The web page: no engine calls at all (no face check, webcam suggestion,
+   *  panel lookup or border snap). The person places every box. Off on the
+   *  desktop. */
+  noEngine?: boolean
   onClose: () => void
   onDone: (settings: GamingSettings, remember: boolean) => void
 }): JSX.Element {
@@ -354,10 +364,17 @@ export default function GamingLayoutEditor({
     return () => window.removeEventListener('keydown', onKey, true)
   }, [full, mini, onClose])
 
-  const frameUrl = api.layoutFrameUrl(source, at)
+  const frameAt = (f: number): string =>
+    frames ? frames[f] ?? frames[FRAMES[1]] ?? Object.values(frames)[0] ?? '' : api.layoutFrameUrl(source, f)
+  const frameUrl = frameAt(at)
   useEffect(() => {
     setLoaded(false)
     setFrameError(null)
+    if (noEngine) {
+      setPeople(null)
+      setChecking(false)
+      return
+    }
     setChecking(true)
     api
       .layoutPeople(source, at)
@@ -370,6 +387,10 @@ export default function GamingLayoutEditor({
   // A starting webcam, before processing: the same person in the same framed
   // spot across the video. Only a suggestion: it is drawn for you to check.
   useEffect(() => {
+    if (noEngine) {
+      if (context === 'video') setNote(t('Drag the Webcam box onto the streamer’s camera and the Game box round the gameplay.'))
+      return
+    }
     if ('clipId' in source) {
       if (settings.panels === undefined)
         api
@@ -628,7 +649,14 @@ export default function GamingLayoutEditor({
     const r = rolesOf(id)
     if (r.has('ui') && !boxes.ui) setBox('ui', NEW_BOX.ui)
     if (r.has('cam2') && !boxes.cam2) setBox('cam2', NEW_BOX.cam2)
-    if ((r.has('cam') || r.has('cam2')) && camMode === 'none') setCamMode('auto')
+    // With no engine there is nothing to find the webcam: a layout with a
+    // webcam goes back to the drawn box.
+    if ((r.has('cam') || r.has('cam2')) && camMode === 'none') {
+      if (noEngine) {
+        setCamMode('draw')
+        if (!boxes.cam) setBox('cam', NEW_BOX.cam)
+      } else setCamMode('auto')
+    }
   }
 
   const snap = async (): Promise<void> => {
@@ -658,8 +686,9 @@ export default function GamingLayoutEditor({
     if (Object.keys(places).length > 0) out.places = places
     if (roles.has('ui') && boxes.ui) out.ui_box = boxes.ui
     if (roles.has('cam2') && boxes.cam2) out.cam2 = boxes.cam2
-    if (camMode === 'draw' && boxes.cam) Object.assign(out, { cam: boxes.cam, by: 'user' })
-    else if (camMode === 'none') Object.assign(out, { cam: null, by: 'user' })
+    const mode: CamMode = noEngine && camMode === 'auto' ? 'draw' : camMode
+    if (mode === 'draw' && boxes.cam) Object.assign(out, { cam: boxes.cam, by: 'user' })
+    else if (mode === 'none') Object.assign(out, { cam: null, by: 'user' })
     else if (context === 'clip') {
       if (settings.by === 'video') Object.assign(out, { cam: settings.cam ?? null, by: 'video' })
       else out.by = 'clip'
@@ -698,7 +727,7 @@ export default function GamingLayoutEditor({
   )
 
   const zoneLabel = SAFE_ZONES[safe]?.label ?? 'TikTok'
-  const faceText = !camEl
+  const faceText = noEngine || !camEl
     ? null
     : camUnknown
       ? t('The face is placed when the webcam is found.')
@@ -865,6 +894,10 @@ export default function GamingLayoutEditor({
                       })
                     }}
                     onError={() => {
+                      if (frames) {
+                        setFrameError(t('Couldn’t read a frame.'))
+                        return
+                      }
                       fetch(frameUrl)
                         .then(async (r) => setFrameError((await r.json().catch(() => ({}))).detail || t('Couldn’t read a frame.')))
                         .catch(() => setFrameError(t('Couldn’t reach Clips Kitty’s engine for a frame.')))
@@ -930,6 +963,7 @@ export default function GamingLayoutEditor({
                   return (
                     <div
                       key={role}
+                      data-box={noEngine ? role : undefined}
                       className="absolute cursor-move"
                       style={{
                         left: `${x * 100}%`,
@@ -995,6 +1029,7 @@ export default function GamingLayoutEditor({
             </div>
 
             {/* ---- scrubbing through the video ---- */}
+            {!frames && (
             <div className="flex items-center gap-2 text-xs text-muted">
               <span className="shrink-0">{t('Moment')}</span>
               <input
@@ -1010,6 +1045,7 @@ export default function GamingLayoutEditor({
                 onKeyUp={() => setAt(scrub)}
               />
             </div>
+            )}
             <div className="flex gap-2" role="group" aria-label={t('Frames')}>
               {FRAMES.map((f, i) => (
                 <button
@@ -1024,7 +1060,7 @@ export default function GamingLayoutEditor({
                   aria-label={`${t('Frame')} ${i + 1}`}
                 >
                   <img
-                    src={api.layoutFrameUrl(source, f)}
+                    src={frameAt(f)}
                     alt=""
                     loading="lazy"
                     className="w-full h-full object-cover"
@@ -1223,11 +1259,16 @@ export default function GamingLayoutEditor({
                     {t('Webcam')}
                   </span>
                   {segment(
-                    [
-                      ['draw', 'Draw it'],
-                      ['auto', 'Find it'],
-                      ['none', 'None']
-                    ],
+                    noEngine
+                      ? [
+                          ['draw', 'Draw it'],
+                          ['none', 'None']
+                        ]
+                      : [
+                          ['draw', 'Draw it'],
+                          ['auto', 'Find it'],
+                          ['none', 'None']
+                        ],
                     camMode,
                     (m) => {
                       setCamMode(m)
@@ -1239,7 +1280,7 @@ export default function GamingLayoutEditor({
                     }
                   )}
                 </div>
-                {camMode === 'draw' && (
+                {camMode === 'draw' && !noEngine && (
                   <button className="btn-ghost !py-1 w-full" onClick={snap} disabled={snapping}>
                     {snapping ? t('Snapping…') : t('Snap to the webcam’s border')}
                   </button>

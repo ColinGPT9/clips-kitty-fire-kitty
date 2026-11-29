@@ -11,6 +11,7 @@ import { headers, mediaToken, ownerToken, setMediaToken, setOwnerToken, visitorI
 import { connectMcp, connectSdk } from '../mcpClient'
 import tools from './toolSchemas.json'
 import { run, test } from './harness'
+import { layoutStepModule } from './layoutStep.test'
 
 interface Seen {
   method: string
@@ -150,6 +151,41 @@ test('every api request carries the hosted headers; clip links the media token',
   setMediaToken('123.abc')
   assert.equal(mediaToken(), '123.abc')
   assert.equal(api.mediaUrl(5), 'https://engine.test/media/5?t=123.abc')
+})
+
+// ---- an upload's run waits for its layout (HostedApp, through LayoutStep) ----
+
+test('an upload does not start a run until both the upload and the layout are done', async () => {
+  const { uploadRunBody } = await layoutStepModule()
+  const box = { preset: 'split', order: 'cam_top' as const, cam: [0.01, 0.66, 0.17, 0.34] as [number, number, number, number], by: 'user' as const }
+  const base = { name: 'gta.mp4', progress: 0.4, videoId: null, frames: { 0.3: 'data:x' }, layout: null, note: '' }
+  assert.equal(uploadRunBody(null, ''), null)
+  assert.equal(uploadRunBody(base, ''), null, 'still uploading, no layout')
+  assert.equal(uploadRunBody({ ...base, progress: 1, videoId: 'local_1' }, ''), null, 'uploaded, boxes not placed yet')
+  assert.equal(uploadRunBody({ ...base, layout: box }, ''), null, 'boxes placed, still uploading')
+  const body = uploadRunBody({ ...base, progress: 1, videoId: 'local_1', layout: box }, '  the robberies  ')
+  assert.deepEqual(body, {
+    source: 'upload:local_1',
+    options: { layout: 'gaming', gaming_layout: box, focus: 'the robberies' }
+  })
+  // What goes on the wire keeps the layout an object, not text.
+  const wire = JSON.parse(JSON.stringify(body))
+  assert.deepEqual(wire.options.gaming_layout.cam, box.cam)
+})
+
+test('a file with no frames runs with the blurred default and its one line', async () => {
+  const { uploadRunBody, BLURRED, NO_FRAMES_LINE } = await layoutStepModule()
+  const body = uploadRunBody({ name: 'a.mkv', progress: 1, videoId: 'local_2', frames: null, layout: BLURRED, note: NO_FRAMES_LINE }, '')
+  assert.deepEqual(body?.options, { layout: 'gaming', gaming_layout: { preset: 'blurred', cam: null, by: 'user' } })
+  assert.equal(NO_FRAMES_LINE, "Chrome can't show this file's frames, so the game fills the Short with no webcam.")
+})
+
+test('the sample run asks for gaming and sends no boxes', async () => {
+  const { sampleRunBody } = await layoutStepModule()
+  assert.deepEqual(sampleRunBody('gta6', ''), { source: 'sample:gta6', options: { layout: 'gaming' } })
+  const withFocus = sampleRunBody('gta6', 'x'.repeat(400))
+  assert.equal(withFocus.options.focus?.length, 300)
+  assert.ok(!('gaming_layout' in withFocus.options))
 })
 
 void run()

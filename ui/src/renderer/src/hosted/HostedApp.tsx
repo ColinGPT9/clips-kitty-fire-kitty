@@ -24,6 +24,16 @@ import {
 } from './pageState'
 import kittyHead from './brand/clips-kitty-fire-kitty-head.png'
 import kittyFull from './brand/clips-kitty-fire-kitty-full.png'
+import LayoutStep, {
+  BLURRED,
+  grabFrames,
+  layoutName,
+  NO_FRAMES_LINE,
+  sampleRunBody,
+  uploadRunBody,
+  type PendingUpload,
+  type RunBody
+} from './LayoutStep'
 
 // ---- the engine's replies, read defensively (pageState.ts) ---------------------
 
@@ -132,7 +142,7 @@ const ACTIVE = new Set<Job['status']>(['queued', 'running'])
 type Boot = 'starting' | 'ready' | 'not-set-up' | 'failed'
 
 const PAGE_WHERE =
-  'the Clips Kitty Fire Kitty web page: Make Shorts (the sample or an upload), the run, the clips, and the finished example'
+  'the Clips Kitty Fire Kitty web page: Make Shorts (upload a gaming video and place the boxes), the run, the clips, and the finished example'
 
 export default function HostedApp(): JSX.Element {
   const [boot, setBoot] = useState<Boot>(() => (firebaseConfigured() ? 'starting' : 'not-set-up'))
@@ -142,7 +152,9 @@ export default function HostedApp(): JSX.Element {
   const [owner, setOwner] = useState(() => !!ownerToken())
 
   const [focus, setFocus] = useState('')
-  const [upload, setUpload] = useState<{ name: string; progress: number } | null>(null)
+  // An upload and its layout: the run starts when both are done.
+  const [upload, setUpload] = useState<PendingUpload | null>(null)
+  const [picking, setPicking] = useState(false)
   const [startError, setStartError] = useState('')
   const [starting, setStarting] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -290,17 +302,14 @@ export default function HostedApp(): JSX.Element {
   const busy = !!job && ACTIVE.has(job.status)
 
   // ---- start a run ------------------------------------------------------------
-  const startRun = async (source: string): Promise<void> => {
+  const startRun = async (req: RunBody): Promise<void> => {
     setStartError('')
     setStarting(true)
     try {
-      const options: Record<string, string> = {}
-      const words = focus.trim()
-      if (words) options.focus = words.slice(0, 300)
       const res = await hostedFetch('/hosted/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source, options })
+        body: JSON.stringify(req)
       })
       if (!res.ok) {
         setStartError(await problem(res, t("Couldn't start the run. Try again in a moment.")))
@@ -327,7 +336,19 @@ export default function HostedApp(): JSX.Element {
     }
   }
 
-  const runSample = (sample: Sample): void => void startRun(`sample:${sample.name}`)
+  const runSample = (sample: Sample): void => void startRun(sampleRunBody(sample.name, focus))
+
+  // The upload's run, once the upload is in and the layout is set.
+  const uploadSeq = useRef(0)
+  useEffect(() => {
+    const req = uploadRunBody(upload, focus)
+    if (!req) return
+    uploadSeq.current += 1
+    setUpload(null)
+    setPicking(false)
+    void startRun(req)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upload])
 
   const pickFile = async (file: File | undefined): Promise<void> => {
     if (!file) return
@@ -347,13 +368,30 @@ export default function HostedApp(): JSX.Element {
       )
       return
     }
-    setUpload({ name: file.name, progress: 0 })
+    // The upload and the picker start together: the boxes are placed while
+    // the file goes up. Each change below is for this upload only.
+    const seq = ++uploadSeq.current
+    const mine =
+      (f: (p: PendingUpload) => PendingUpload) =>
+      (p: PendingUpload | null): PendingUpload | null =>
+        p && uploadSeq.current === seq ? f(p) : p
+    setUpload({ name: file.name, progress: 0, videoId: null, frames: null, layout: null, note: '' })
+    setPicking(false)
+    void grabFrames(file).then((frames) => {
+      if (uploadSeq.current !== seq) return
+      if (frames) {
+        setUpload(mine((p) => ({ ...p, frames })))
+        setPicking(true)
+      } else setUpload(mine((p) => ({ ...p, layout: BLURRED, note: t(NO_FRAMES_LINE) })))
+    })
     try {
-      const videoId = await uploadFile(file, (p) => setUpload({ name: file.name, progress: p }))
-      setUpload(null)
-      await startRun(`upload:${videoId}`)
+      const videoId = await uploadFile(file, (progress) => setUpload(mine((p) => ({ ...p, progress }))))
+      setUpload(mine((p) => ({ ...p, progress: 1, videoId })))
     } catch (e) {
+      if (uploadSeq.current !== seq) return
+      uploadSeq.current += 1
       setUpload(null)
+      setPicking(false)
       setStartError(e instanceof Error ? e.message : String(e))
     }
   }
@@ -493,7 +531,9 @@ export default function HostedApp(): JSX.Element {
                     {t('Make Shorts')}
                   </h2>
                   <p className="text-sm text-muted">
-                    {t('Pick the sample or upload your own video. Your videos and clips are only yours, and are deleted after 24 hours.')}
+                    {t(
+                      'Upload a gaming video with a facecam (GTA 6 works best), then place the facecam and game boxes. Your videos and clips are only yours, and are deleted after 24 hours.'
+                    )}
                   </p>
                 </div>
                 <div>
@@ -511,17 +551,9 @@ export default function HostedApp(): JSX.Element {
                     disabled={busy || starting || !!upload}
                   />
                 </div>
-                <div className="flex flex-col sm:flex-row gap-3">
+                <div className="flex flex-col sm:flex-row gap-3 sm:items-start">
                   <button
                     className="btn-accent"
-                    disabled={!sample || busy || starting || !!upload}
-                    onClick={() => sample && runSample(sample)}
-                    title={sample?.title || undefined}
-                  >
-                    {t('Use the GTA 6 sample')}
-                  </button>
-                  <button
-                    className="btn-ghost"
                     disabled={busy || starting || !!upload}
                     onClick={() => fileInput.current?.click()}
                   >
@@ -530,6 +562,17 @@ export default function HostedApp(): JSX.Element {
                       String(session?.maxUploadMinutes ?? DEFAULT_MAX_MIN)
                     )}
                   </button>
+                  <div className="flex flex-col gap-1">
+                    <button
+                      className="btn-ghost"
+                      disabled={!sample || busy || starting || !!upload}
+                      onClick={() => sample && runSample(sample)}
+                      title={sample?.title || undefined}
+                    >
+                      {t('Use the GTA 6 sample')}
+                    </button>
+                    {sample && <span className="text-xs text-muted">{t('Facecam on top, gameplay below')}</span>}
+                  </div>
                   <input
                     ref={fileInput}
                     type="file"
@@ -553,7 +596,8 @@ export default function HostedApp(): JSX.Element {
                 {upload && (
                   <div className="space-y-1" role="status">
                     <p className="text-sm">
-                      {t('Uploading')} <span className="font-medium">{upload.name}</span>…{' '}
+                      {upload.videoId ? t('Uploaded') : t('Uploading')} <span className="font-medium">{upload.name}</span>
+                      {upload.videoId ? '' : '…'}{' '}
                       <span className="text-muted tabular-nums">{Math.round(upload.progress * 100)}%</span>
                     </p>
                     <div
@@ -566,7 +610,41 @@ export default function HostedApp(): JSX.Element {
                     >
                       <div className="h-full fk-fire-bar" style={{ width: `${Math.round(upload.progress * 100)}%` }} />
                     </div>
+                    {upload.note && <p className="text-sm text-muted">{upload.note}</p>}
+                    {upload.layout && upload.frames && (
+                      <p className="text-sm">
+                        {t('Layout:')} <span className="font-medium">{layoutName(upload.layout)}</span> ·{' '}
+                        <button
+                          className="text-accent font-medium underline underline-offset-2 hover:text-accent-strong"
+                          onClick={() => setPicking(true)}
+                        >
+                          {t('Change')}
+                        </button>
+                      </p>
+                    )}
+                    {upload.layout && !upload.videoId && (
+                      <p className="text-sm text-muted">{t('Starts when the upload finishes')}</p>
+                    )}
+                    {!upload.layout && upload.frames && !picking && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button className="btn-accent" onClick={() => setPicking(true)}>
+                          {t('Place the boxes')}
+                        </button>
+                        <span className="text-sm text-muted">{t('The run starts when the boxes are placed.')}</span>
+                      </div>
+                    )}
+                    {!upload.layout && !upload.frames && (
+                      <p className="text-sm text-muted">{t('Reading the frames of your video…')}</p>
+                    )}
                   </div>
+                )}
+                {upload?.frames && picking && (
+                  <LayoutStep
+                    frames={upload.frames}
+                    settings={upload.layout}
+                    onDone={(layout) => setUpload((p) => (p ? { ...p, layout } : p))}
+                    onClose={() => setPicking(false)}
+                  />
                 )}
                 {startError && (
                   <p className="text-sm text-error" role="alert">
