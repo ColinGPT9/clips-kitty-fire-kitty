@@ -39,9 +39,19 @@ SILENCE_DB = "-50dB"    # a part quieter than this from start to end is silent
 # Thinking tokens count against this on a thinking model, so leave room for
 # them on top of a minute of phrases.
 MAX_OUTPUT_TOKENS = 8192
-RETRY_WAIT_S = 5.0      # before the second try after a busy or rate-limited answer
+RETRY_WAIT_S = 5.0      # before the second try after a busy answer
+# The Gemini Developer API's free tier allows 15 requests a minute for the
+# whole Firebase project. Parts start at least PART_GAP_S apart (start to
+# start), so one run stays under it with room for a few text prompts.
+PART_GAP_S = 4.5
+# Google's 429 asks for about 20 to 30 s. The page's own cloud retry waits
+# only 2 s, so a part still refused for the rate waits this long, once,
+# before the engine's single retry.
+RATE_WAIT_S = 30.0
 _BUSY = ("provider_down", "rate_limited")
+_RATE = re.compile(r"429|quota|rate.?limit|resource.?exhausted|too many requests", re.IGNORECASE)
 _sleep = time.sleep     # replaced in tests
+_clock = time.monotonic  # replaced in tests
 
 PROMPT = (
     "Transcribe exactly what the people in this audio say, in the language they speak.\n"
@@ -109,6 +119,7 @@ def transcribe(video_path: Path, video_id: str, transcript_dir: Path, online: di
     starts = [i * CHUNK_S for i in range(n)]
     print(f"  Transcribing with Gemini in your browser, {n} part(s)...")
 
+    pace = _Pacer()
     segments: list[Segment] = []
     detected = ""
     model = ""
@@ -118,7 +129,7 @@ def transcribe(video_path: Path, video_id: str, transcript_dir: Path, online: di
             cancel.check_active()
             clip_from = max(0.0, start - OVERLAP)
             seconds = max(0.1, min(duration, start + CHUNK_S + OVERLAP) - clip_from)
-            audio = cloud._extract(video_path, Path(tmp) / f"part{i}.mp3", clip_from, seconds)
+            audio = _extract(video_path, Path(tmp) / f"part{i}.mp3", clip_from, seconds)
             if _silent(audio, seconds):
                 silent += 1
                 print(f"      Part {i + 1} of {n} ({seconds:.0f} s): silent, not sent")
@@ -127,7 +138,7 @@ def transcribe(video_path: Path, video_id: str, transcript_dir: Path, online: di
                 payload = {"mime": "audio/mpeg", "data": base64.b64encode(audio.read_bytes()).decode("ascii"),
                            "seconds": round(seconds, 2)}
                 answer, parsed = _ask_part(bridge, visitor, job_id, active_video or video_id, i + 1,
-                                           prompt_for(seconds, language), payload)
+                                           prompt_for(seconds, language), payload, pace)
                 model = model or str(answer.get("model") or "")
                 detected = detected or cloud.normalize_language(str(parsed.get("language") or ""))
                 own_end = start + CHUNK_S if i < n - 1 else float("inf")
@@ -154,15 +165,59 @@ def transcribe(video_path: Path, video_id: str, transcript_dir: Path, online: di
     return segments
 
 
-def _ask_part(bridge, visitor, job_id, video_id, part: int, prompt: str, audio: dict) -> tuple[dict, dict]:
+class _Pacer:
+    """Keeps the requests of one run at least PART_GAP_S apart, start to start."""
+
+    def __init__(self):
+        self.last: float | None = None
+
+    def wait(self) -> None:
+        if self.last is not None:
+            gap = self.last + PART_GAP_S - _clock()
+            if gap > 0:
+                _sleep(gap)
+        self.last = _clock()
+
+
+def _extract(video_path: Path, out: Path, start: float, seconds: float) -> Path:
+    """cloud._extract, but with no seek for the first part. In a file whose
+    video starts after its sound (the sample's video starts at 3.5 s), FFmpeg's
+    "-ss 0" before the input drops the sound before the video's start, so part
+    1's audio began 3.41 s late and every phrase time in it came back that much
+    early. Reading from the start without a seek keeps all of it. Later parts
+    seek exactly, so they keep cloud._extract's command."""
+    if start > 0:
+        return cloud._extract(video_path, out, start, seconds)
+    result = subprocess.run(
+        [ffmpeg(), "-v", "error", "-y", "-t", f"{seconds:.2f}",
+         "-i", str(video_path), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "32k", str(out)],
+        capture_output=True, text=True,
+    )
+    if result.returncode != 0 or not out.exists():
+        raise RuntimeError(f"Could not extract audio for transcription: {result.stderr.strip()[:200]}")
+    return out
+
+
+def _rate_limited(e: LLMError) -> bool:
+    """Gemini refused for the rate (a 429): the page passes Google's words on."""
+    return getattr(e, "kind", "") == "rate_limited" or bool(_RATE.search(str(getattr(e, "message", e))))
+
+
+def _ask_part(bridge, visitor, job_id, video_id, part: int, prompt: str, audio: dict,
+              pace: _Pacer | None = None) -> tuple[dict, dict]:
     """One part, retried once on a failed or misshapen answer. A page that has
     gone (PAGE_GONE) and a cancel pass straight through. When the first answer
-    failed because Gemini was busy or rate-limited, the second try waits
-    RETRY_WAIT_S first, so several visitors at once do not hit it again at once."""
+    failed because Gemini was busy, the second try waits RETRY_WAIT_S first, so
+    several visitors at once do not hit it again at once; when it was refused
+    for the rate, it waits RATE_WAIT_S, the time Google asks for."""
+    pace = pace or _Pacer()
     why = ""
     for attempt in (1, 2):
-        if attempt == 2 and why in _BUSY:
+        if attempt == 2 and why == "rate limited":
+            _sleep(RATE_WAIT_S)
+        elif attempt == 2 and why in _BUSY:
             _sleep(RETRY_WAIT_S)
+        pace.wait()
         try:
             answer = bridge.ask(visitor, job_id=job_id, video_id=video_id, purpose=PURPOSE, kind="audio",
                                 prompt=prompt, schema=SCHEMA, max_output_tokens=MAX_OUTPUT_TOKENS,
@@ -171,7 +226,7 @@ def _ask_part(bridge, visitor, job_id, video_id, part: int, prompt: str, audio: 
         except LLMError as e:
             if getattr(e, "message", str(e)) == bridge.PAGE_GONE:
                 raise
-            why = e.kind if hasattr(e, "kind") else "error"
+            why = "rate limited" if _rate_limited(e) else (e.kind if hasattr(e, "kind") else "error")
         except _BadAnswer:
             why = "not the JSON asked for"
         print(f"      Part {part}: Gemini's answer failed ({why}), attempt {attempt} of 2")

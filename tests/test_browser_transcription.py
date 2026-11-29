@@ -66,11 +66,21 @@ def hosted(monkeypatch):
     local_models.REFUSED.clear()
 
 
+class _Waits(list):
+    """Every wait, recorded instead of slept, on a fake clock it moves on."""
+
+    now = 0.0
+
+    def sleep(self, seconds: float) -> None:
+        self.append(round(seconds, 3))
+        self.now += seconds
+
+
 @pytest.fixture(autouse=True)
 def waits(monkeypatch):
-    """The retry's wait, recorded instead of slept."""
-    slept: list[float] = []
-    monkeypatch.setattr(browser, "_sleep", slept.append)
+    slept = _Waits()
+    monkeypatch.setattr(browser, "_sleep", slept.sleep)
+    monkeypatch.setattr(browser, "_clock", lambda: slept.now)
     return slept
 
 
@@ -97,6 +107,8 @@ def page(monkeypatch):
     def ask(visitor, **kw):
         calls.append({"visitor": visitor, **kw})
         nxt = answers.pop(0) if answers else {"language": "en", "segments": []}
+        if callable(nxt):
+            nxt = nxt()
         if isinstance(nxt, BaseException):
             raise nxt
         if isinstance(nxt, str):
@@ -235,12 +247,54 @@ def test_one_retry_then_success(video, page, tmp_path):
     assert len(calls) == 4 and [s.text for s in segments] == ["ok"]
 
 
-@pytest.mark.parametrize("kind", ["provider_down", "rate_limited"])
-def test_a_busy_answer_waits_before_the_second_try(video, page, tmp_path, waits, kind):
+RATE_429 = ("Gemini couldn't answer, even in the cloud. Press Retry to try again. ([429 ] You exceeded "
+            "your current quota, please check your plan and billing details.)")
+
+
+@pytest.mark.parametrize("kind, message, wait", [
+    ("provider_down", "Gemini is busy", 5.0),
+    ("provider_down", "This model is currently experiencing high demand. [500 ]", 5.0),
+    ("rate_limited", "Gemini is busy", 30.0),
+    ("provider_down", RATE_429, 30.0),
+    ("provider_down", "Quota exceeded for metric: generate_content_free_tier_requests", 30.0),
+])
+def test_a_busy_answer_waits_before_the_second_try(video, page, tmp_path, waits, kind, message, wait):
     calls, answers = page
-    answers += [LLMError(kind, "Gemini is busy"), {"language": "en", "segments": []}]
+    answers += [LLMError(kind, message), {"language": "en", "segments": []}]
     _run(video, tmp_path)
-    assert waits == [browser.RETRY_WAIT_S] and browser.RETRY_WAIT_S == 5.0
+    # the retry's wait, then part 3 paced from the retry's start
+    assert waits == [wait, browser.PART_GAP_S] and len(calls) == 3
+    assert browser.RETRY_WAIT_S == 5.0 and browser.RATE_WAIT_S == 30.0
+
+
+def test_parts_start_at_least_4_5_s_apart(loud_video, page, tmp_path, waits):
+    calls, answers = page
+    assert browser.PART_GAP_S == 4.5
+    _run(loud_video, tmp_path)
+    assert len(calls) == 3 and waits == [4.5, 4.5]
+
+
+def test_a_slow_answer_counts_towards_the_gap(loud_video, page, tmp_path, waits):
+    calls, answers = page
+
+    def slow():
+        waits.now += 3.0   # Gemini took 3 s
+        return {"language": "en", "segments": []}
+
+    answers += [slow, slow, slow]
+    _run(loud_video, tmp_path)
+    assert waits == [1.5, 1.5]
+
+
+def test_a_run_stays_under_15_requests_a_minute(page, waits, tmp_path, monkeypatch):
+    """Nine parts sent at once by an instant page: any 60 s holds at most 14."""
+    calls, answers = page
+    starts = []
+    pace = browser._Pacer()
+    for _ in range(20):
+        pace.wait()
+        starts.append(waits.now)
+    assert max(sum(1 for t in starts if a <= t < a + 60) for a in starts) <= 14
 
 
 def test_other_failures_retry_at_once(video, page, tmp_path, waits):
@@ -248,7 +302,8 @@ def test_other_failures_retry_at_once(video, page, tmp_path, waits):
     answers += ["not json", {"language": "en", "segments": []},
                 LLMError("rejected", "no"), {"language": "en", "segments": []}]
     _run(video, tmp_path)
-    assert waits == [] and len(calls) >= 4
+    # no retry wait: only the pacing between requests
+    assert waits == [browser.PART_GAP_S] * 3 and len(calls) == 4
 
 
 def test_two_failures_fail_the_job_in_plain_words(video, page, tmp_path):
@@ -341,3 +396,38 @@ def test_preflight_browser_backend_is_fine_only_in_hosted_mode(tmp_path, monkeyp
     assert check_cloud_transcription("browser", tmp_path).ok
     monkeypatch.delenv("CLIPS_KITTY_HOSTED")
     assert not check_cloud_transcription("browser", tmp_path).ok
+
+
+def test_part_1_is_read_without_a_seek_and_later_parts_keep_the_cloud_command(monkeypatch, tmp_path):
+    seen = []
+
+    def run(cmd, **kw):
+        seen.append(cmd)
+        Path(cmd[-1]).write_bytes(b"x")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    browser._extract(tmp_path / "v.mp4", tmp_path / "a.mp3", 0.0, 66.0)
+    browser._extract(tmp_path / "v.mp4", tmp_path / "b.mp3", 54.0, 72.0)
+    assert "-ss" not in seen[0] and seen[0][seen[0].index("-t") + 1] == "66.00"
+    assert seen[1][seen[1].index("-ss") + 1] == "54.00"
+    assert seen[0][seen[0].index("-i"):-1] == seen[1][seen[1].index("-i"):-1]
+
+
+def test_part_1_keeps_the_sound_before_a_late_video_start(tmp_path):
+    """A file whose video starts 3.5 s after its sound (as the GTA 6 sample
+    does): "-ss 0" would drop 3.4 s of part 1's sound; the browser path keeps
+    all of it, so phrase times in part 1 are not early."""
+    if not _ffmpeg_ok():
+        pytest.skip("FFmpeg is not available")
+    src = tmp_path / "late.mp4"
+    made = subprocess.run(
+        [ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=0.5*sin(2*PI*440*t):s=16000:d=20",
+         "-itsoffset", "3.5", "-f", "lavfi", "-i", "color=c=black:s=64x64:r=10:d=16.5",
+         "-map", "0:a", "-map", "1:v", "-c:v", "libx264", "-c:a", "aac", str(src)],
+        capture_output=True, text=True,
+    )
+    if made.returncode != 0:
+        pytest.skip(f"FFmpeg could not make the fixture: {made.stderr[:200]}")
+    out = browser._extract(src, tmp_path / "p1.mp3", 0.0, 12.0)
+    assert abs(cloud._duration(out) - 12.0) < 0.2
