@@ -241,7 +241,8 @@ def test_the_try_examples_show_hyperframes_and_shorts():
     # The web version takes no links: there the first example uses the
     # sample video instead.
     assert "hostedChat ? t('Make Shorts from the sample about the robberies') : t('Clip this stream: ')" in examples
-    assert len(re.findall(r"\bt\('", examples)) == 5  # "Try:", three examples and the web one
+    assert len(re.findall(r"\bt\('", examples)) == 6  # "Try:", three examples and the two web ones
+    assert "hostedChat ? t('Post my best Short to YouTube Shorts') : t('Publish my best Shorts, 5 a day')" in examples
     assert "onClick={() => setInput(example)}" in box
 
 
@@ -263,7 +264,7 @@ def _examples(hosted: bool) -> list[str]:
 
 def test_the_web_page_has_no_hyperframes_example():
     hosted = _examples(hosted=True)
-    assert hosted == ["Make Shorts from the sample about the robberies", "Publish my best Shorts, 5 a day"]
+    assert hosted == ["Make Shorts from the sample about the robberies", "Post my best Short to YouTube Shorts"]
     assert not any("HyperFrames" in e or "animation" in e.lower() for e in hosted)
 
 

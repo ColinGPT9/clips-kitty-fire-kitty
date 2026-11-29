@@ -476,7 +476,7 @@ export default function Assistant({
               // the HyperFrames example is the desktop app's only.
               hostedChat ? t('Make Shorts from the sample about the robberies') : t('Clip this stream: '),
               ...(hostedChat ? [] : [t('Add a HyperFrames animation to my clip')]),
-              t('Publish my best Shorts, 5 a day')
+              hostedChat ? t('Post my best Short to YouTube Shorts') : t('Publish my best Shorts, 5 a day')
             ].map((example) => (
               <button
                 key={example}
