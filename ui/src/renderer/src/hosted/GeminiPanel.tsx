@@ -93,8 +93,7 @@ export default function GeminiPanel(): JSX.Element {
           <span>
             <span className="font-semibold text-success">{t('Gemini Nano is ready on this computer.')}</span>{' '}
             <span className="text-muted">
-              {t('Prompts that fit run here, on your device. Bigger ones go to Gemini in the cloud.')}{' '}
-              {t('Speech goes to cloud Gemini: Firebase AI Logic sends only text and pictures to Gemini Nano.')}
+              {t('Prompts that fit run here, on your device. Bigger ones go to Gemini in the cloud.')}
             </span>
           </span>
         </p>
@@ -174,6 +173,11 @@ export default function GeminiPanel(): JSX.Element {
           {t('Gemini in the cloud keeps working meanwhile.')}
         </p>
       )}
+
+      {/* Under every status, not only when Gemini Nano is ready. */}
+      <p className="text-sm text-muted">
+        {t('Speech to text always goes to Gemini in the cloud. Firebase AI Logic sends only text and pictures to Gemini Nano.')}
+      </p>
 
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted tabular-nums" aria-live="polite">
         <span>
