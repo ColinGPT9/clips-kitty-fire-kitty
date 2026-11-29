@@ -33,10 +33,10 @@ auto_upload: false     # true = post Shorts to YouTube automatically
                        # to YouTube; it ignores both of these keys.
 
 privacy: public        # public / unlisted / private for posted Shorts.
-                       # NOTE: until your API project passes YouTube's free
-                       # audit, YouTube locks API uploads to private whatever
-                       # this says, permanently, and it cannot be undone in
-                       # Studio. See README "Posting publicly".
+                       # NOTE: since 2 November 2026 YouTube no longer locks
+                       # uploads from an unaudited API project to private, but
+                       # a channel's own upload settings can still make one
+                       # private. See README "Posting publicly".
 
 # ==============================================================
 #   Advanced settings: defaults are fine for most people

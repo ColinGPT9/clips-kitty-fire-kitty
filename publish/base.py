@@ -66,11 +66,10 @@ class PublishRequest:
 class PublishResult:
     """What happened. `actual_privacy` is the important one.
 
-    An API project that has not passed YouTube's compliance audit has its
-    uploads locked to private no matter what was requested, and the lock cannot
-    be appealed or undone in Studio. Comparing requested against actual is the
-    only way to notice, and it costs nothing — the insert response already
-    carries it.
+    Since 2 November 2026 YouTube no longer locks an unaudited API project's
+    uploads to private, but a channel's own upload settings can still make one
+    private. Comparing requested against actual is the only way to notice, and
+    it costs nothing: the insert response already carries it.
     """
 
     video_id: str
