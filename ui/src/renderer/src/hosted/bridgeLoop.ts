@@ -28,6 +28,9 @@ export interface ActivityRow {
   state: 'running' | 'done' | 'failed'
   /** When it started (Date.now()). */
   at: number
+  /** While running: a plain line such as "Gemini is busy, trying again in
+   *  20 s" (hybrid.ts busyText). */
+  note?: string
 }
 
 /** How many rows the list keeps. */
@@ -65,7 +68,7 @@ export const PAGE_ID = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b)
 
 export interface LoopDeps {
   fetch(path: string, init?: RequestInit): Promise<Response>
-  run(p: BridgePrompt): Promise<BridgeAnswer>
+  run(p: BridgePrompt, onStatus?: (text: string | null) => void): Promise<BridgeAnswer>
   wait(ms: number): Promise<void>
   /** The pause between "still working" calls while a prompt runs. Without
    *  it, none are sent (most tests). */
@@ -127,7 +130,10 @@ export async function pollOnce(deps: LoopDeps): Promise<boolean> {
     })()
   }
   try {
-    const answer = await deps.run(p)
+    const onStatus = (text: string | null): void => {
+      if (!finished) setRow(text ? { ...row, note: text } : row)
+    }
+    const answer = await deps.run(p, onStatus)
     finished = true
     setRow({ ...row, source: answer.source, reason: answer.reason, ms: answer.ms, state: 'done' })
     await post(`/hosted/prompts/${id}/answer`, answer).catch(() => undefined)

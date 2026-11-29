@@ -4,7 +4,16 @@
  *  device throws, the race, the JSON check, the badges. */
 import assert from 'node:assert/strict'
 import {
+  BUSY_ATTEMPTS,
+  BUSY_JITTER_MS,
+  BUSY_TOTAL_MS,
+  BUSY_WAITS_MS,
+  DEADLINE_MARGIN_MS,
+  busyText,
   buildRequest,
+  googleRetryMs,
+  isBusyError,
+  PLAIN_RETRY_MS,
   countAnswer,
   countsState,
   REASON_TEXT,
@@ -349,6 +358,161 @@ test('the stand-in Gemini answers a speech part with schema-valid JSON', async (
   }
   assert.deepEqual(fakeSpeech(0).segments, [])
   assert.deepEqual(fakeSpeech(7).segments.map((s) => [s.start, s.end]), [[0, 4.5], [5, 7]])
+})
+
+// ---- a busy Gemini: rate limits and overloads are waited out -------------------
+
+/** An error shaped like Firebase AI Logic's AIError for a failed fetch. */
+function aiError(status: number, message: string, errorDetails?: unknown[]): Error {
+  const e = new Error(`AI: Error fetching from https://x/: [${status} ] ${message} (AI/fetch-error)`) as Error & {
+    code: string
+    customErrorData: unknown
+  }
+  e.code = 'fetch-error'
+  e.customErrorData = { status, statusText: '', errorDetails }
+  return e
+}
+const QUOTA = (s: string): Error =>
+  aiError(429, `You exceeded your current quota. limit: 15 ... Please retry in ${s}s.`)
+const HIGH_DEMAND = (): Error => aiError(500, 'This model is currently experiencing high demand. Please try again later.')
+
+/** fake() with a clock that each wait moves forward, no jitter, and the
+ *  status lines recorded. */
+function busyFake(cloud: (n: number) => Promise<ReturnType<typeof answerOf>>, callMs = 0) {
+  const f = fake({ status: 'unavailable', cloud })
+  let clock = 0
+  const statuses: (string | null)[] = []
+  const inner = f.deps.cloud
+  f.deps.cloud = {
+    generateContent: async (req) => {
+      clock += callMs
+      return inner.generateContent(req)
+    }
+  }
+  f.deps.wait = async (ms) => {
+    // The device race timer never fires here.
+    if (ms === DEFAULT_SETTINGS.device_race_s * 1000) return never()
+    f.waits.push(ms)
+    clock += ms
+  }
+  f.deps.now = () => clock
+  f.deps.random = () => 0
+  f.deps.onStatus = (text) => statuses.push(text)
+  return { ...f, statuses, clock: () => clock }
+}
+
+test('busy errors are told apart from other errors', () => {
+  assert.equal(isBusyError(QUOTA('30')), true)
+  assert.equal(isBusyError(HIGH_DEMAND()), true)
+  assert.equal(isBusyError(aiError(503, 'The service is currently unavailable.')), true)
+  assert.equal(isBusyError(aiError(500, 'Internal error encountered.')), false)
+  assert.equal(isBusyError(aiError(400, 'Invalid JSON payload')), false)
+  assert.equal(isBusyError(new Error('down')), false)
+  assert.equal(isBusyError(new Error('503')), false)
+  assert.equal(isBusyError(new Error('RESOURCE_EXHAUSTED')), true)
+})
+
+test("Google's delay is read from RetryInfo, its JSON copy, or the message", () => {
+  const info = [{ '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '27s' }]
+  assert.equal(googleRetryMs(aiError(429, 'Quota exceeded', info)), 27000)
+  assert.equal(googleRetryMs(new Error('Quota [{"@type":"x.RetryInfo","retryDelay":"12s"}]')), 12000)
+  assert.equal(googleRetryMs(QUOTA('30.053804678')), 30054)
+  assert.equal(googleRetryMs(HIGH_DEMAND()), null)
+})
+
+test("a rate limit waits Google's delay plus jitter, says so, and then answers normally", async () => {
+  const f = busyFake(async (n) => {
+    if (n === 1) throw QUOTA('30.05')
+    return answerOf('{"ok": 1}', 'in_cloud')
+  })
+  f.deps.random = () => 0.5
+  const a = await runPromptWith(f.deps, prompt())
+  assert.deepEqual([a.text, a.source, a.reason], ['{"ok": 1}', 'in_cloud', 'device_unavailable'])
+  assert.deepEqual(f.waits, [30050 + BUSY_JITTER_MS / 2])
+  assert.deepEqual(f.statuses, ['Gemini is busy, trying again in 31 s', null])
+  assert.equal(busyText(10000), 'Gemini is busy, trying again in 10 s')
+})
+
+test('without a delay from Google the waits are 10, 20, 40 s and stop at 4 calls', async () => {
+  const f = busyFake(async () => {
+    throw HIGH_DEMAND()
+  })
+  await assert.rejects(runPromptWith(f.deps, prompt()), /high demand/)
+  assert.deepEqual(f.waits, BUSY_WAITS_MS)
+  assert.equal(f.calls.cloud, BUSY_ATTEMPTS)
+  assert.equal(f.statuses.filter((s) => s === null).length, 3)
+})
+
+test('a wait that would go past the time cap is not started', async () => {
+  // Each call takes 5 s; Google asks for 50 s each time: 5+50+5+50+5 = 115 s,
+  // and the next 50 s wait would end at 165 s > 150 s.
+  const f = busyFake(async () => {
+    throw QUOTA('50')
+  }, 5000)
+  await assert.rejects(runPromptWith(f.deps, prompt()), /quota/)
+  assert.deepEqual(f.waits, [50000, 50000])
+  assert.equal(f.calls.cloud, 3)
+  assert.ok(f.clock() <= BUSY_TOTAL_MS)
+  // One long delay larger than the whole cap fails at once.
+  const g = busyFake(async () => {
+    throw QUOTA('200')
+  })
+  await assert.rejects(runPromptWith(g.deps, prompt()))
+  assert.deepEqual(g.waits, [])
+})
+
+test("no busy wait ends past the bridge's answer deadline", async () => {
+  // deadline_s 100 leaves 70 s after the margin: 10 s + 20 s fit, 40 s does not.
+  const f = busyFake(async () => {
+    throw HIGH_DEMAND()
+  }, 1000)
+  await assert.rejects(runPromptWith(f.deps, prompt({ deadline_s: 100 })))
+  assert.deepEqual(f.waits, [10000, 20000])
+  assert.ok(f.clock() <= 100000 - DEADLINE_MARGIN_MS)
+})
+
+test('a busy speech part and a busy retry after a device failure wait too', async () => {
+  const f = busyFake(async (n) => {
+    if (n <= 2) throw QUOTA('20')
+    return answerOf('{"language":"en","segments":[]}', 'in_cloud')
+  })
+  const a = await runPromptWith(f.deps, audioPrompt())
+  assert.equal(a.reason, 'audio_cloud_only')
+  assert.deepEqual(f.waits, [20000, 20000])
+  const g = busyFake(async (n) => {
+    if (n === 1) throw HIGH_DEMAND()
+    return answerOf('{"clips": [2]}', 'in_cloud')
+  })
+  g.deps.availability = async () => 'available'
+  g.deps.device = () => ({
+    generateContent: async () => {
+      throw new Error('QuotaExceededError')
+    }
+  })
+  const b = await runPromptWith(g.deps, prompt())
+  assert.deepEqual([b.reason, b.text], ['device_error', '{"clips": [2]}'])
+  assert.deepEqual(g.waits, [BUSY_WAITS_MS[0]])
+})
+
+test('other errors keep the one retry after 2 s, also after a busy wait', async () => {
+  const f = busyFake(async (n) => {
+    if (n === 1) throw QUOTA('10')
+    if (n === 2) throw new Error('down')
+    if (n === 3) throw new Error('down again')
+    return answerOf('{}', 'in_cloud')
+  })
+  await assert.rejects(runPromptWith(f.deps, prompt()), /down again/)
+  assert.deepEqual(f.waits, [10000, PLAIN_RETRY_MS])
+})
+
+test('text and json prompts without errors are unchanged: one call, no wait, no status', async () => {
+  for (const p of [prompt(), prompt({ kind: 'text', schema: null, purpose: 'AI Chat' })]) {
+    const f = busyFake(async () => answerOf(p.kind === 'json' ? '{"ok": 2}' : 'plain words', 'in_cloud'))
+    const a = await runPromptWith(f.deps, p)
+    assert.equal(a.text, p.kind === 'json' ? '{"ok": 2}' : 'plain words')
+    assert.equal(f.calls.cloud, 1)
+    assert.deepEqual([f.waits, f.statuses], [[], []])
+  }
 })
 
 void run()

@@ -16,7 +16,8 @@
  *  4. The race: if the device has not answered in device_race_s, the cloud is
  *     asked too and the first answer wins ("device slow").
  *  5. The JSON check: a device answer that isn't JSON is asked again in the
- *     cloud. A cloud failure is retried once after 2 s.
+ *     cloud. A cloud failure is retried once after 2 s; a busy Gemini (rate
+ *     limit or overload) is waited out instead (cloudCall).
  *  6. The badge: where it ran (inferenceSource) and why.
  *  7. Speech (kind 'audio'): always the cloud, with the sound as inlineData
  *     and the JSON schema; the device model is never asked.
@@ -96,6 +97,11 @@ export interface HybridDeps {
   cloud: ModelLike
   wait(ms: number): Promise<void>
   now(): number
+  /** 0 to 1, for the jitter on a busy wait (Math.random when left out). */
+  random?(): number
+  /** A line for this prompt's row while it waits on a busy Gemini (null
+   *  clears it). Left out, nothing is shown. */
+  onStatus?(text: string | null): void
 }
 
 /** Cautious token count: 3 characters a token. */
@@ -184,13 +190,134 @@ export async function withRace<T>(
   throw a.by === 'cloud' ? a.error : b.error
 }
 
-/** One cloud call, retried once after 2 s. */
-async function cloudCall(deps: HybridDeps, req: GenerateRequest): Promise<string> {
-  try {
-    return (await deps.cloud.generateContent(req)).response.text()
-  } catch {
-    await deps.wait(2000)
-    return (await deps.cloud.generateContent(req)).response.text()
+// ---- a busy Gemini ---------------------------------------------------------------
+//
+// The free tier allows a few requests a minute for the whole Firebase project,
+// and Gemini sometimes says it is under high demand. Those errors are waited
+// out: the delay Google gives (RetryInfo's retryDelay, or "retry in N s" in the
+// message) plus a little jitter, else 10 s, 20 s, 40 s. At most BUSY_ATTEMPTS
+// calls and about BUSY_TOTAL_MS in all, well inside the bridge's 300 s answer
+// deadline (hosted/bridge.py ANSWER_S).
+
+/** The waits when Google gives no delay. */
+export const BUSY_WAITS_MS = [10000, 20000, 40000]
+/** Cloud calls per prompt, the first one included. */
+export const BUSY_ATTEMPTS = 4
+/** No wait starts that would end past this, counted from the first call. */
+export const BUSY_TOTAL_MS = 150000
+/** Up to this much is added to each busy wait, so pages don't retry in step. */
+export const BUSY_JITTER_MS = 1500
+/** The wait after any other cloud failure (one retry, as before). */
+export const PLAIN_RETRY_MS = 2000
+/** No busy wait ends later than this before the bridge's answer deadline
+ *  (the prompt's deadline_s), so a slow device plus busy waits still answer
+ *  in time. */
+export const DEADLINE_MARGIN_MS = 30000
+
+interface ErrorLike {
+  message?: unknown
+  customErrorData?: { status?: unknown; errorDetails?: unknown }
+}
+
+function errorMessage(e: unknown): string {
+  const m = (e as ErrorLike | null)?.message
+  return typeof m === 'string' ? m : String(e ?? '')
+}
+
+/** The HTTP status Firebase AI Logic's AIError carries (customErrorData.status),
+ *  else the "[429 ...]" it writes into its message. */
+export function errorStatus(e: unknown): number | null {
+  const s = (e as ErrorLike | null)?.customErrorData?.status
+  if (typeof s === 'number') return s
+  const m = /\[(\d{3})\b/.exec(errorMessage(e))
+  return m ? Number(m[1]) : null
+}
+
+/** A rate limit (429 / RESOURCE_EXHAUSTED) or an overload (503, or a 500 that
+ *  says "high demand" / UNAVAILABLE / overloaded). */
+export function isBusyError(e: unknown): boolean {
+  const status = errorStatus(e)
+  const text = errorMessage(e)
+  if (status === 429 || status === 503 || /RESOURCE_EXHAUSTED/.test(text)) return true
+  if (status === 500 || status === null) return /high demand|\bUNAVAILABLE\b|overloaded/i.test(text)
+  return false
+}
+
+/** "30s", "1.5s", "30.05s" to ms. */
+function durationMs(value: unknown): number | null {
+  if (typeof value === 'string') {
+    const m = /^\s*(\d+(?:\.\d+)?)s\s*$/.exec(value)
+    if (m) return Math.round(Number(m[1]) * 1000)
+  } else if (value && typeof value === 'object') {
+    const d = value as { seconds?: unknown; nanos?: unknown }
+    const sec = Number(d.seconds ?? 0)
+    const nanos = Number(d.nanos ?? 0)
+    if (Number.isFinite(sec) && Number.isFinite(nanos)) return Math.round(sec * 1000 + nanos / 1e6)
+  }
+  return null
+}
+
+/** The wait Google asked for, in ms, or null. Reads the RetryInfo detail
+ *  (customErrorData.errorDetails), then the message, where Firebase also
+ *  copies the details as JSON. */
+export function googleRetryMs(e: unknown): number | null {
+  const details = (e as ErrorLike | null)?.customErrorData?.errorDetails
+  if (Array.isArray(details)) {
+    for (const d of details) {
+      const delay = (d as { retryDelay?: unknown } | null)?.retryDelay
+      const ms = durationMs(delay)
+      if (ms !== null) return ms
+    }
+  }
+  const text = errorMessage(e)
+  const inJson = /"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/.exec(text)
+  if (inJson) return Math.round(Number(inJson[1]) * 1000)
+  const inWords = /retry in (\d+(?:\.\d+)?)\s*(ms|s)\b/i.exec(text)
+  if (inWords) return Math.round(Number(inWords[1]) * (inWords[2].toLowerCase() === 'ms' ? 1 : 1000))
+  return null
+}
+
+/** The plain words the activity row shows while it waits. */
+export function busyText(ms: number): string {
+  return `Gemini is busy, trying again in ${Math.max(1, Math.round(ms / 1000))} s`
+}
+
+/** One cloud call. Any failure but a busy Gemini is retried once after 2 s;
+ *  a busy Gemini is waited out (see above). deadlineAt (deps.now() time):
+ *  no busy wait ends past it. */
+export async function cloudCall(
+  deps: HybridDeps,
+  req: GenerateRequest,
+  deadlineAt = Infinity
+): Promise<string> {
+  const started = deps.now()
+  let plainRetried = false
+  let busyWaits = 0
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return (await deps.cloud.generateContent(req)).response.text()
+    } catch (e) {
+      if (attempt >= BUSY_ATTEMPTS) throw e
+      let delay: number
+      if (isBusyError(e)) {
+        const given = googleRetryMs(e)
+        const base = given ?? BUSY_WAITS_MS[Math.min(busyWaits, BUSY_WAITS_MS.length - 1)]
+        delay = Math.round(base + (deps.random ?? Math.random)() * BUSY_JITTER_MS)
+        const end = deps.now() + delay
+        if (end - started > BUSY_TOTAL_MS || end > deadlineAt) throw e
+        busyWaits += 1
+        deps.onStatus?.(busyText(delay))
+      } else {
+        if (plainRetried) throw e
+        plainRetried = true
+        delay = PLAIN_RETRY_MS
+      }
+      try {
+        await deps.wait(delay)
+      } finally {
+        if (busyWaits) deps.onStatus?.(null)
+      }
+    }
   }
 }
 
@@ -198,6 +325,7 @@ async function cloudCall(deps: HybridDeps, req: GenerateRequest): Promise<string
 export async function runPromptWith(deps: HybridDeps, p: BridgePrompt): Promise<BridgeAnswer> {
   const started = deps.now()
   const req = buildRequest(p)
+  const deadlineAt = started + (p.deadline_s ?? 300) * 1000 - DEADLINE_MARGIN_MS
   const cloudModel = deps.settings.cloud_model
   const done = (text: string, source: Source, reason: Reason): BridgeAnswer => ({
     text,
@@ -210,7 +338,7 @@ export async function runPromptWith(deps: HybridDeps, p: BridgePrompt): Promise<
   // Sound: the cloud only. The device model is never made or asked.
   if (p.kind === 'audio') {
     if (!p.audio || !p.audio.data) throw new Error('The speech part came with no sound.')
-    return done(await cloudCall(deps, req), 'in_cloud', 'audio_cloud_only')
+    return done(await cloudCall(deps, req, deadlineAt), 'in_cloud', 'audio_cloud_only')
   }
 
   // The device's own schema asks for every item the prompt lists
@@ -223,7 +351,7 @@ export async function runPromptWith(deps: HybridDeps, p: BridgePrompt): Promise<
     status,
     deps.settings.device_token_budget
   )
-  if (cloudReason) return done(await cloudCall(deps, req), 'in_cloud', cloudReason)
+  if (cloudReason) return done(await cloudCall(deps, req, deadlineAt), 'in_cloud', cloudReason)
 
   let text: string
   let source: Source
@@ -248,10 +376,10 @@ export async function runPromptWith(deps: HybridDeps, p: BridgePrompt): Promise<
       reason = 'fits'
     }
   } catch {
-    return done(await cloudCall(deps, req), 'in_cloud', 'device_error')
+    return done(await cloudCall(deps, req, deadlineAt), 'in_cloud', 'device_error')
   }
   if (p.kind === 'json' && source === 'on_device' && !isJson(text)) {
-    return done(await cloudCall(deps, req), 'in_cloud', 'device_bad_json')
+    return done(await cloudCall(deps, req, deadlineAt), 'in_cloud', 'device_bad_json')
   }
   return done(text, source, reason)
 }
@@ -415,7 +543,10 @@ export async function downloadDeviceModel(onProgress: (p: number) => void): Prom
 }
 
 /** Answer one bridge prompt with Gemini. */
-export async function runPrompt(p: BridgePrompt): Promise<BridgeAnswer> {
+export async function runPrompt(
+  p: BridgePrompt,
+  onStatus?: (text: string | null) => void
+): Promise<BridgeAnswer> {
   let answer: BridgeAnswer
   if (import.meta.env.DEV && import.meta.env.VITE_FAKE_AI === '1') {
     answer = await (await import('./fakeAi')).fakeRunPrompt(p)
@@ -430,7 +561,8 @@ export async function runPrompt(p: BridgePrompt): Promise<BridgeAnswer> {
         device: (schema) => m.device(schema),
         cloud: m.cloud,
         wait: (ms) => new Promise((r) => setTimeout(r, ms)),
-        now: () => performance.now()
+        now: () => performance.now(),
+        onStatus
       },
       p
     )
