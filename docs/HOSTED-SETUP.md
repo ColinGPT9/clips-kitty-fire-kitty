@@ -51,10 +51,10 @@ When these are done, paste your note (project ID, project number, App ID, the co
 ## When a builder asks
 
 ### 5. Make the Lightsail server (10 minutes)
-1. First check money: AWS console > **Billing** > **Credits**. See whether your credits cover Lightsail. If not, it costs about $56 until judging ends on Dec 16 (your call; the 8 GB plan at $44 a month is cheaper, with slower runs).
+1. First check money: AWS console > **Billing** > **Credits**. See whether your credits cover Lightsail. If not, it costs about $14 until judging ends on Dec 16. Check the price on the Lightsail page on the day.
 2. Go to lightsail.aws.amazon.com > **Create instance**.
 3. Pick **Linux/Unix** > **OS only** > **Ubuntu 24.04**.
-4. Pick the **$84 a month, 16 GB** plan. Name it `clips-kitty-fire-kitty`. Click **Create**.
+4. Pick the **$24 a month** plan (4 GB memory, 2 vCPUs). The server runs no AI model, so this is enough: every AI step runs in Gemini through Firebase AI Logic. Its CPU is burstable, so leave some time between the dry run and the recording. Name it `clips-kitty-fire-kitty`. Click **Create**.
 5. Open the new server > **Networking** tab:
    - **Create static IP** and attach it to this server. Write down the IP.
    - Under **IPv4 Firewall**: **Add rule** > HTTPS (443) > Save.
@@ -72,7 +72,8 @@ When these are done, paste your note (project ID, project number, App ID, the co
    `clips-kitty youtube-shorts short-form-video video-clipping ai-video-editor gemini gemini-nano firebase firebase-ai-logic hybrid-ai on-device-ai chrome-built-in-ai mcp buildhybridai`
    and set **Website** to the page's address (`https://<project-id>.web.app`).
 
-### 6. Run the setup on the server (2 minutes of typing, then about 10 minutes of waiting)
+### 6. Run the setup on the server (2 minutes of typing, then a few minutes of waiting)
+It downloads no AI models. It also adds a 2 GB swap file, and stops if it finds any model file on the server.
 Only after the push in step 9.
 1. In Lightsail, open the server and click **Connect using SSH** (a browser window with a black screen).
 2. The agent gives you one line to paste. It looks like this, with your IP written with dashes (for example `3-91-20-7`):
@@ -80,7 +81,7 @@ Only after the push in step 9.
    ```
    git clone https://github.com/ColinGPT9/clips-kitty-fire-kitty && cd clips-kitty-fire-kitty && sudo bash deploy/setup-lightsail.sh <ip-with-dashes>.sslip.io <project-id> <project-number> <app-id>
    ```
-3. Press Enter and wait until it says it is finished (about 10 minutes). Keep this tab open the whole time. If it stops or disconnects, open **Connect using SSH** again and paste the same line: it picks up safely where it can.
+3. Press Enter and wait until it says it is finished (a few minutes; it downloads no AI models). Keep this tab open the whole time. If it stops or disconnects, open **Connect using SSH** again and paste the same line: it picks up safely where it can.
 4. Running it again later updates the server in place.
 
 ### 7. Give the server your posting details (2 minutes)
@@ -101,13 +102,13 @@ When a builder asks for it.
 ### 10. The sample and the finished example (about 15 minutes, mostly waiting)
 After step 7, once the page is online. Without this, **Use the GTA 6 sample** answers that the sample is not on the server yet, and the finished example stays hidden.
 1. On the page, click **Owner** at the bottom and type your passphrase.
-2. Click **Upload a video** and pick the sample file the agent made (a 9-minute GTA 6 cut under CC BY). Keep the tab open until its clips show.
+2. Click **Upload a video** and pick `gta6_sample.mp4`, the sample file the agent made (a 9-minute GTA 6 cut under CC BY). In the layout picker, drag **Webcam** onto the facecam and **Game** round the gameplay, then click **Use this layout**. Keep the tab open until its clips show: the tab sends the speech to Gemini.
 3. In the SSH window, type:
    `sudo bash deploy/public-example.sh`
    It lists the finished videos, newest first. The first column is the video id.
 4. Make that video the sample. The agent gives you this line with the credit filled in:
    `sudo bash deploy/make-sample.sh <video-id> "<credit text>" "<credit link>"`
-   The credit names the video's creator, as CC BY asks, so it stays on the server and never goes in the repo. The run's transcript comes along, so a visitor's sample run skips speech-to-text.
+   The credit names the video's creator, as CC BY asks, so it stays on the server and never goes in the repo. It copies the run's Gemini transcript, so a visitor's sample run skips speech to text. The sample's layout comes from the script, not from the boxes you placed.
 5. Make the same video the finished example:
    `sudo bash deploy/public-example.sh <video-id>`
    This restarts the engine, which stops any run in progress, so do it before judges visit. A run is deleted after 24 hours unless it is the example, so do steps 3 to 5 the same day as the upload.
