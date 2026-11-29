@@ -19,6 +19,11 @@ yt-dlp-ejs==0.8.0
 # setup-lightsail.sh deletes the Haar cascade files this wheel carries.
 opencv-python>=4.14.0.94,<5
 
+# Pictures for the end card and thumbnails (video/outro.py, video/thumbnail.py).
+# The desktop gets it through torch and ultralytics, so requirements.txt does
+# not name it; the server has neither, so it is named here.
+Pillow>=10.4,<13
+
 # ---- API server ------------------------------------------------------------
 fastapi>=0.141.1,<1
 uvicorn[standard]>=0.52.4,<1

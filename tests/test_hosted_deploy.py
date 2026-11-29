@@ -205,6 +205,9 @@ HOSTED_REQS = DEPLOY / "requirements-hosted.txt"
 EXCLUDED = {"faster-whisper", "nvidia-cublas-cu12", "ultralytics", "rapidocr-onnxruntime",
             "onnxruntime", "piper-tts", "python-speech-features", "nvidia-ml-py"}
 NEVER_ON_SERVER = EXCLUDED | {"torch", "torchvision"}
+# Named only on the server: the desktop gets these through a model package it
+# installs (Pillow comes with torch and ultralytics), the server has none.
+SERVER_ONLY = {"pillow"}
 
 
 def _requirements(path: Path) -> dict[str, str]:
@@ -230,7 +233,10 @@ def test_hosted_requirements_are_the_desktop_ones_without_models():
     # Every name it leaves out is a real desktop entry (no typo hides one).
     assert EXCLUDED <= set(desktop)
     # Same lines as the desktop file, and nothing else left out.
-    assert hosted == {k: v for k, v in desktop.items() if k not in EXCLUDED}
+    assert not SERVER_ONLY & set(desktop)
+    assert {k: v for k, v in hosted.items() if k not in SERVER_ONLY} == {
+        k: v for k, v in desktop.items() if k not in EXCLUDED}
+    assert SERVER_ONLY <= set(hosted)
     for kept in ("yt-dlp", "yt-dlp-ejs", "opencv-python", "fastapi", "uvicorn", "pyyaml", "pyjwt"):
         assert kept in hosted, kept
 
