@@ -182,13 +182,23 @@ def test_refused_loaders_cache_nothing(load, hosted, tmp_path):
 # (blocked) import, exactly as before. The Haar cascade loaders are left out
 # here: on the desktop they read real files through cv2, which their own tests
 # cover.
+CACHES = {
+    "analysis.game_text": [("_engine", None)],
+    "analysis.voice_turns": [("_sessions", dict)],
+    "video.tracker": [("_model", None)],
+    "video.asd": [("_model", None)],
+}
 DESKTOP = [row for row in LOADERS if row[2] != "Haar face cascade"]
 
 
 @pytest.mark.parametrize("module, call, what", DESKTOP, ids=[f"{m}:{c.__name__.lstrip('_')}"
                                                              for m, c, _ in DESKTOP])
-def test_desktop_loaders_get_past_the_guard(module, call, what, load, tmp_path):
+def test_desktop_loaders_get_past_the_guard(module, call, what, load, tmp_path, monkeypatch):
     m = load(module)
+    # A loader keeps what it loaded at module level; an earlier test in the
+    # same run may have filled it, and the loader would then skip its import.
+    for name, empty in CACHES.get(module, ()):
+        monkeypatch.setattr(m, name, empty() if callable(empty) else empty)
     expected = (ImportError,)
     if module == "plugins.models":
         expected = (m.ModelError,)  # its first check after the guard: Ollama models aren't fetched

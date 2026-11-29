@@ -316,7 +316,7 @@ def test_busy_when_too_many_wait(hosted, monkeypatch):
 # ---- samples -------------------------------------------------------------------
 
 
-def write_sample(h, *, transcript=True):
+def write_sample(h, *, transcript=True, source="browser/gemini-test"):
     src = h.data / "samples" / "demo.mp4"
     src.parent.mkdir(parents=True, exist_ok=True)
     src.write_bytes(b"\x00" * 1024)
@@ -324,10 +324,19 @@ def write_sample(h, *, transcript=True):
              "credit_text": "Sample by someone, CC BY", "credit_url": "https://example.com/v", "licence": "CC BY"}
     if transcript:
         t = h.data / "samples" / "demo.transcript.json"
-        t.write_text(json.dumps({"segments": [{"start": 0, "end": 1, "text": "hi"}]}), encoding="utf-8")
+        t.write_text(json.dumps({"source": source, "segments": [{"start": 0, "end": 1, "text": "hi"}]}), encoding="utf-8")
         entry["transcript"] = "samples/demo.transcript.json"
     (h.data / "samples.json").write_text(json.dumps({"samples": [entry]}), encoding="utf-8")
     return src
+
+
+@pytest.mark.parametrize("source", ["faster-whisper/small", "", None])
+def test_a_sample_transcript_not_made_through_the_page_is_not_copied(hosted, source):
+    write_sample(hosted, source=source)
+    r = hosted.client.post("/hosted/run", headers=hdr(), json={"source": "sample:demo", "options": {}})
+    assert r.status_code == 200, r.text
+    assert (hosted.data / "downloads" / f"{r.json()['video_id']}.mp4").is_file()
+    assert not (hosted.data / "transcripts" / f"{r.json()['video_id']}.json").exists()
 
 
 def test_sample_run_links_the_file_and_copies_the_transcript(hosted):

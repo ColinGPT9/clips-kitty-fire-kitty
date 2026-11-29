@@ -22,6 +22,7 @@ import json
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from core import cancel, progress
@@ -38,6 +39,9 @@ SILENCE_DB = "-50dB"    # a part quieter than this from start to end is silent
 # Thinking tokens count against this on a thinking model, so leave room for
 # them on top of a minute of phrases.
 MAX_OUTPUT_TOKENS = 8192
+RETRY_WAIT_S = 5.0      # before the second try after a busy or rate-limited answer
+_BUSY = ("provider_down", "rate_limited")
+_sleep = time.sleep     # replaced in tests
 
 PROMPT = (
     "Transcribe exactly what the people in this audio say, in the language they speak.\n"
@@ -152,8 +156,13 @@ def transcribe(video_path: Path, video_id: str, transcript_dir: Path, online: di
 
 def _ask_part(bridge, visitor, job_id, video_id, part: int, prompt: str, audio: dict) -> tuple[dict, dict]:
     """One part, retried once on a failed or misshapen answer. A page that has
-    gone (PAGE_GONE) and a cancel pass straight through."""
+    gone (PAGE_GONE) and a cancel pass straight through. When the first answer
+    failed because Gemini was busy or rate-limited, the second try waits
+    RETRY_WAIT_S first, so several visitors at once do not hit it again at once."""
+    why = ""
     for attempt in (1, 2):
+        if attempt == 2 and why in _BUSY:
+            _sleep(RETRY_WAIT_S)
         try:
             answer = bridge.ask(visitor, job_id=job_id, video_id=video_id, purpose=PURPOSE, kind="audio",
                                 prompt=prompt, schema=SCHEMA, max_output_tokens=MAX_OUTPUT_TOKENS,
