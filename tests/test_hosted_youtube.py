@@ -642,3 +642,260 @@ def test_judge_facing_text_says_straight_to_youtube():
             text = text[:text.index("\n---\n")]  # the Clips Kitty Fire Kitty part
         assert "YouTube's own API" in text, rel
         assert "social media scheduling account" not in text, rel
+
+
+# ---- review fixes (fix:yt-polish) -------------------------------------------------
+
+
+def _finish(h, clip, status, error=""):
+    d = h.db()
+    try:
+        job = d.add_publish_job(clip, "{}", video_id="local_aaaaaaaaaaaa", start_s=0, end_s=10)
+        d.finish_publish_job(job, status, error=error)
+    finally:
+        d.close()
+
+
+def _ready(h):
+    from hosted import youtube
+
+    d = h.db()
+    try:
+        return youtube.readiness(d, youtube.current_status(d))
+    finally:
+        d.close()
+
+
+def test_a_later_good_upload_or_a_network_error_clears_sign_in_again(hosted):  # noqa: F811
+    from hosted import youtube
+    from publish.youtube_shorts import NETWORK_MESSAGE
+
+    _connect(hosted)
+    (clip,) = hosted.video(A, "local_aaaaaaaaaaaa")
+    _finish(hosted, clip, "failed", youtube.SIGN_IN_AGAIN)
+    assert _ready(hosted) == (False, youtube.SIGN_IN_AGAIN)
+    # The newest finished job is what counts: one that went through clears it.
+    _finish(hosted, clip, "done")
+    assert _ready(hosted) == (True, "")
+    # A network error is not a sign-in failure.
+    _finish(hosted, clip, "failed", youtube.SIGN_IN_AGAIN)
+    _finish(hosted, clip, "failed", NETWORK_MESSAGE)
+    assert _ready(hosted) == (True, "")
+
+
+def test_a_refresh_that_cannot_reach_google_is_not_an_expired_sign_in(tmp_path, monkeypatch):
+    pytest.importorskip("google.oauth2.credentials")
+    from google.auth import exceptions
+    from google.oauth2.credentials import Credentials
+
+    from core import secrets
+    from publish import youtube_shorts
+    from publish.errors import AuthRequired, PublishError
+    from publish.youtube_shorts import NETWORK_MESSAGE, YouTubeShortsPublisher, token_name_for
+
+    monkeypatch.setattr(secrets, "backend_name", lambda: "file")
+    secrets.save(tmp_path, token_name_for("UC1"), {
+        "token": "t", "refresh_token": "r", "client_id": "c", "client_secret": "s",
+        "token_uri": "https://oauth2.googleapis.com/token", "scopes": [FULL],
+        "expiry": "2000-01-01T00:00:00Z"})
+    publisher = YouTubeShortsPublisher(data_dir=tmp_path, channel_id="UC1")
+
+    def offline(self, request):
+        raise exceptions.TransportError("connection reset")
+    monkeypatch.setattr(Credentials, "refresh", offline)
+    with pytest.raises(PublishError) as e:
+        publisher.credentials()
+    assert not isinstance(e.value, AuthRequired) and e.value.message == NETWORK_MESSAGE
+
+    def refused(self, request):
+        raise exceptions.RefreshError("invalid_grant")
+    monkeypatch.setattr(Credentials, "refresh", refused)
+    with pytest.raises(AuthRequired) as e:
+        publisher.credentials()
+    assert e.value.message == youtube_shorts.EXPIRED_MESSAGE
+
+
+def test_visitors_still_get_the_plan_card_after_the_sign_in_ends(hosted, monkeypatch):  # noqa: F811
+    from hosted import youtube
+
+    _connect(hosted, expires_in_days=-1)
+    owner = _owner(hosted, monkeypatch)
+    (clip,) = hosted.video(A, "local_aaaaaaaaaaaa")
+    # A visitor's preview still shows the card.
+    r = hosted.client.post("/publish/plan", json={"clip_ids": [clip]}, headers=hdr())
+    assert r.status_code == 200, r.text
+    assert [i["clip_id"] for i in r.json()["items"]] == [clip]
+    # The owner hears the plain words, and execute stays strict.
+    r = hosted.client.post("/publish/plan", json={"clip_ids": [clip]}, headers=hdr(**owner))
+    assert r.status_code == 409 and r.json()["detail"] == youtube.SIGN_IN_AGAIN
+    r = hosted.client.post("/publish/plan/execute", json={"items": [{"clip_id": clip}]}, headers=hdr(**owner))
+    assert r.status_code == 409 and r.json()["detail"] == youtube.SIGN_IN_AGAIN
+    assert _jobs(hosted) == []
+
+
+def test_visitors_get_the_plan_card_when_the_channel_is_gone(hosted, monkeypatch):  # noqa: F811
+    from hosted import youtube
+    from server import youtube_service as service
+
+    _connect(hosted)
+    d = hosted.db()
+    try:
+        service.remove_account(d, CHANNEL["id"])
+    finally:
+        d.close()
+    owner = _owner(hosted, monkeypatch)
+    (clip,) = hosted.video(A, "local_aaaaaaaaaaaa")
+    r = hosted.client.post("/publish/plan", json={"clip_ids": [clip]}, headers=hdr())
+    assert r.status_code == 200, r.text
+    r = hosted.client.post("/publish/plan/execute", json={"items": [{"clip_id": clip}]}, headers=hdr(**owner))
+    assert r.status_code == 409 and r.json()["detail"] == youtube.CONNECT_FIRST
+
+
+def test_the_hourly_cap_counts_all_or_none_at_once(monkeypatch):
+    from hosted import limits
+
+    limits.reset()
+    monkeypatch.setenv("CK_LIMIT_OWNER_UPLOAD", "3")
+    try:
+        assert limits.take("owner_upload", "owner", 2) is True
+        assert limits.room("owner_upload", "owner") == 1
+        assert limits.take("owner_upload", "owner", 2) is False
+        assert limits.room("owner_upload", "owner") == 1
+        assert limits.take("owner_upload", "owner", 1) is True
+        assert limits.room("owner_upload", "owner") == 0
+    finally:
+        limits.reset()
+
+
+def test_the_hourly_cap_is_taken_before_the_uploads_start(hosted, monkeypatch):  # noqa: F811
+    from hosted import limits, youtube
+
+    monkeypatch.setenv("CK_LIMIT_OWNER_UPLOAD", "2")
+    _connect(hosted)
+    owner = _owner(hosted, monkeypatch)
+    clips = _clips(hosted, A, "local_aaaaaaaaaaaa", 3)
+    r = hosted.client.post("/publish/plan/execute", json={"items": [{"clip_id": c} for c in clips[:2]]},
+                           headers=hdr(**owner))
+    assert r.status_code == 200
+    assert limits.room("owner_upload", "owner") == 0  # counted once, not twice
+    r = hosted.client.post("/publish/plan/execute", json={"items": [{"clip_id": clips[2]}]}, headers=hdr(**owner))
+    assert r.status_code == 429 and r.json()["detail"] == youtube.TOO_MANY_UPLOADS
+    src = (ROOT / "hosted" / "guard.py").read_text(encoding="utf-8")
+    assert 'limits.hit("owner_upload"' not in src and 'limits.take("owner_upload"' in src
+
+
+def test_publish_status_reports_a_failed_last_job(monkeypatch):
+    from server import mcp
+
+    answers = {"/clips/7/publish": {"upload": None, "job": None,
+                                    "last_job": {"status": "failed", "error": "Sign in again: it ended."}}}
+    monkeypatch.setattr(mcp, "_request", lambda method, path, body=None, timeout=60.0: answers[path])
+    assert mcp._publish_status({"clip_id": 7}) == "Clip 7: failed (Sign in again: it ended.)"
+    answers["/clips/7/publish"] = {"upload": None, "job": None, "last_job": None}
+    assert mcp._publish_status({"clip_id": 7}) == "Clip 7 has not been published."
+
+
+def test_the_web_click_words_name_only_publish_plan():
+    pytest.importorskip("fastapi")
+    from hosted import mcp_http
+
+    assert mcp_http.NEEDS_CLICK == ("Not done: posting needs the owner's click on the plan card. "
+                                    "Call publish_plan with the clip ids so the card shows, and tell the person.")
+    assert "schedule_clips_plan" not in mcp_http.NEEDS_CLICK
+
+
+def test_private_lock_wording_is_current_everywhere():
+    stale = ("locks every video uploaded through it to private", "free API audit, YouTube locks",
+             "free audit, YouTube locks", "has its uploads locked private", "had its upload locked to private",
+             "has not passed its free compliance audit")
+    for rel in ("README.md", "KNOWN-ISSUES.md", "server/publisher.py", "core/state.py",
+                "ui/src/renderer/src/components/YouTubeCard.tsx", "ui/src/renderer/src/components/YouTubePanel.tsx"):
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        for words in stale:
+            assert words not in text, (rel, words)
+        assert "2 November 2026" in text, rel
+
+
+def _connect_again(tmp_path, monkeypatch, typed, google):
+    from core import secrets
+    from hosted import youtube_connect
+
+    monkeypatch.setattr(secrets, "backend_name", lambda: "file")
+    answers, printed = iter(typed), []
+    old = os.umask(0o022)
+    os.umask(old)
+    try:
+        code = youtube_connect.main(["--data-dir", str(tmp_path)], http=google, ask=lambda p: next(answers),
+                                    out=printed.append, sleep=lambda s: None, clock=lambda: 0)
+    finally:
+        os.umask(old)
+    return code, printed
+
+
+def test_a_reconnect_reuses_the_saved_client_on_enter(tmp_path, monkeypatch):
+    code, *_ = _run_connect(tmp_path, monkeypatch, FakeGoogle([TOKEN_OK]))
+    assert code == 0
+    google = FakeGoogle([TOKEN_OK])
+    code, printed = _connect_again(tmp_path, monkeypatch, [""], google)
+    assert code == 0, printed
+    assert "Press Enter to reuse the saved client, or paste a new client ID." in printed
+    device = next(c for c in google.calls if c[1].endswith("/device/code"))
+    assert device[2]["client_id"] == "client-123.apps.googleusercontent.com"
+    token = next(c for c in google.calls if c[1].endswith("/token"))
+    assert token[2]["client_secret"] == "GOCSPX-SECRETCLIENT"
+    assert not any("GOCSPX" in line or "SECRET" in line for line in printed)
+
+
+def test_a_first_sign_in_has_no_saved_client_to_reuse(tmp_path, monkeypatch):
+    code, printed = _connect_again(tmp_path, monkeypatch, [""], FakeGoogle([TOKEN_OK]))
+    assert code == 1 and not any("Press Enter" in line for line in printed)
+
+
+def test_a_secret_is_never_echoed_when_getpass_cannot_hide_it(tmp_path, monkeypatch):
+    import getpass
+    import warnings
+
+    from core import secrets
+    from hosted import youtube_connect
+
+    monkeypatch.setattr(secrets, "backend_name", lambda: "file")
+
+    def echoing(prompt):
+        # What getpass does, before it reads, when it cannot open the terminal.
+        warnings.warn("Can not control echo on the terminal.", getpass.GetPassWarning, stacklevel=2)
+        return "client-123.apps.googleusercontent.com"
+    printed = []
+    google = FakeGoogle([TOKEN_OK])
+    old = os.umask(0o022)
+    os.umask(old)
+    try:
+        code = youtube_connect.main(["--data-dir", str(tmp_path)], http=google, ask=echoing,
+                                    out=printed.append, sleep=lambda s: None, clock=lambda: 0)
+    finally:
+        os.umask(old)
+    assert code == 1
+    assert printed[-1] == "Nothing was saved: Run it from an SSH terminal."
+    assert google.calls == []
+
+
+def test_hosted_setup_moves_to_production_before_judging():
+    text = (ROOT / "docs" / "HOSTED-SETUP.md").read_text(encoding="utf-8")
+    step = text[text.index("### 7b. Connect YouTube"):]
+    step = step[:step.index("\n### ", 5)]
+    assert "Google Group you own" in step and "the account email Google offers" in step
+    assert "public or noreply address" not in step
+    assert ("Before you submit: **Google Auth Platform** > **Audience** > **Publish app** (In production, free; "
+            "the \"unverified app\" warning only shows to you), then run "
+            "`sudo bash deploy/youtube-connect.sh --production`, so the sign-in does not end after 7 days "
+            "during judging.") in step
+    script = (DEPLOY / "youtube-connect.sh").read_text(encoding="utf-8")
+    assert '"" | --production) ;;' in script and '-m hosted.youtube_connect "$@"' in script
+
+
+def test_built_page_cites_the_existing_uploader_and_tonights_commits():
+    text = (ROOT / "docs" / "BUILT-NOV-11-30.md").read_text(encoding="utf-8")
+    one = text[text.index("## 1."):text.index("## 2.")]
+    assert "YouTube Data API uploader" in one and "aad29ffd" in one and "June 11, 2026" in one
+    assert "scheduling service" in one and "WoopSocial" not in text
+    for commit in ("dae11ebc", "3284ccbc", "11a5c612"):
+        assert commit in text, commit

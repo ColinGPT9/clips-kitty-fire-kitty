@@ -566,18 +566,11 @@ it.
 
 ### Posting publicly
 
-One thing to know before you rely on this, because no software can work around it:
-
-> **Until your Google Cloud project passes YouTube's free API audit, YouTube locks
-> every video uploaded through it to private.** The lock is permanent. You cannot
-> make the video public afterwards in Studio, and there is no appeal. The only fix
-> is uploading it again from an audited project.
-
-Clips Kitty checks after every upload and tells you plainly if it happened, rather
-than reporting success for a video nobody can watch. If you intend to publish
-publicly, submit the
-[YouTube API Services audit form](https://support.google.com/youtube/contact/yt_api_form)
-first. Uploading as **unlisted** or **private** is unaffected.
+Since 2 November 2026, YouTube no longer locks uploads from an unaudited Google
+Cloud project to private. A channel's own upload settings can still make an
+upload private, so Clips Kitty reads back the privacy YouTube applied after every
+upload and shows it plainly, rather than reporting success for a video nobody can
+watch.
 
 ### What it can and cannot set
 

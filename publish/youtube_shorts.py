@@ -66,6 +66,10 @@ EXPIRED_MESSAGE = (
     "screen is still set to Testing: set it to In production.)"
 )
 
+# Shown when Google could not be reached to renew the sign-in. Not a sign-in
+# failure: the next try may well work.
+NETWORK_MESSAGE = "Could not reach Google to renew the YouTube sign-in. Check the network and try again."
+
 
 def covers(granted, wanted) -> bool:
     """True when the granted scopes include every wanted one. The full
@@ -217,8 +221,13 @@ class YouTubeShortsPublisher(Publisher):
                 "Reconnect your YouTube account in Settings."
             )
         if creds.expired and creds.refresh_token:
+            from google.auth.exceptions import TransportError
+
             try:
                 creds.refresh(Request())
+            except TransportError as e:
+                # Google could not be reached: the sign-in itself may be fine.
+                raise PublishError(NETWORK_MESSAGE, detail=str(e)[:200]) from e
             except Exception as e:
                 raise AuthRequired(EXPIRED_MESSAGE, detail=str(e)[:200],
                 ) from e

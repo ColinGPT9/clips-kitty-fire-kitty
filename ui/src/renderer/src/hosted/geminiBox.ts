@@ -11,7 +11,8 @@
  *  - an ONLY_IN_CLOUD model: tools must never go to the device, which would
  *    drop them in silence, and function calling is cloud-only anyway;
  *  - up to 8 turns; each tool result goes back cut to 4,000 characters;
- *  - posting is never the model's: the HUMAN_ONLY tools get NEEDS_CLICK, and
+ *  - posting is never the model's: the HUMAN_ONLY tools get NEEDS_CLICK
+ *    (hosted/mcp_http.py's words, which name only publish_plan), and
  *    publish_when_done is dropped, as agent.guarded_call does;
  *  - a publish_plan result becomes the plan card for YouTube Shorts: the
  *    page asks POST /publish/plan for the items, and the owner's click on the
@@ -40,10 +41,8 @@ export const TOO_MANY_STEPS =
 export const HUMAN_ONLY = new Set(['publish_plan_execute', 'schedule_clips_execute', 'uploadpost_publish'])
 export const DEFERRED_PUBLISH = 'publish_when_done'
 export const NEEDS_CLICK =
-  "Not done: posting needs the person's click on the plan card in the app. " +
-  'Call publish_plan (YouTube) or schedule_clips_plan (other platforms) so the ' +
-  'card shows, and tell them to press its button. If the clips are still being ' +
-  'made, tell them to ask again once they are done.'
+  "Not done: posting needs the owner's click on the plan card. Call publish_plan " +
+  'with the clip ids so the card shows, and tell the person.'
 export const NOT_IN_DEMO = 'That is not part of the web demo.'
 /** server/woopsocial_service.py DEFAULT_PER_DAY */
 export const DEFAULT_PER_DAY = 5

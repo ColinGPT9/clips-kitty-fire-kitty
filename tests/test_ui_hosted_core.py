@@ -89,7 +89,10 @@ def _ts_string(source: str, name: str) -> str:
 def test_the_web_box_keeps_the_desktop_box_rules():
     agent = pytest.importorskip("server.agent")
     box = (HOSTED / "geminiBox.ts").read_text(encoding="utf-8")
-    assert _ts_string(box, "NEEDS_CLICK") == agent.NEEDS_CLICK
+    # The web version's own words: they name only publish_plan (hosted/mcp_http.py).
+    mcp_http = pytest.importorskip("hosted.mcp_http")
+    assert _ts_string(box, "NEEDS_CLICK") == mcp_http.NEEDS_CLICK
+    assert "schedule_clips_plan" not in mcp_http.NEEDS_CLICK
     assert _ts_string(box, "NO_ANSWER") == agent.NO_ANSWER
     assert _ts_string(box, "DEFERRED_PUBLISH") == agent.DEFERRED_PUBLISH
     assert f"export const MAX_TURNS = {agent.MAX_TURNS}\n" in box

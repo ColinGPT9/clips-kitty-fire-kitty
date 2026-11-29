@@ -237,7 +237,8 @@ def test_offered_tools_helper_matches(client):
 def test_human_only_tools_need_the_click(client, engine, name):
     sid = _session(client)
     result = _call(client, sid, name, {"clip_ids": [1]})
-    assert _text(result) == agent.NEEDS_CLICK
+    assert _text(result) == mcp_http.NEEDS_CLICK
+    assert "schedule_clips_plan" not in _text(result) and "owner's click" in _text(result)
     assert engine.calls == []
 
 
@@ -258,7 +259,7 @@ def test_queue_video_drops_publish_when_done(client, engine):
     body = next(c["body"] for c in engine.calls if c["path"] == "/jobs")
     assert "then" not in body and body["url"] == "sample:gta6" and body["focus"] == "the bank robbery"
     assert "Queued as job 5" in _text(result)
-    assert agent.NEEDS_CLICK in _text(result)
+    assert mcp_http.NEEDS_CLICK in _text(result) and agent.NEEDS_CLICK not in _text(result)
 
 
 def test_queue_video_takes_only_sample_or_upload(client, engine):

@@ -101,7 +101,7 @@ After step 7. This lets your click post straight to YouTube Shorts with YouTube'
 
 In the Google Cloud console (console.cloud.google.com), project `clips-kitty-fire-kitty`:
 1. **APIs & Services** > **Library** > search **YouTube Data API v3** > **Enable**.
-2. **Google Auth Platform** > **Branding**: app name `Clips Kitty Fire Kitty`, and a support email that is a public or noreply address, never your personal one. **Save**.
+2. **Google Auth Platform** > **Branding**: app name `Clips Kitty Fire Kitty`, and the support email: pick a Google Group you own if you have one, otherwise the account email Google offers (in Testing mode only you see it). Developer contact: the same. **Save**.
 3. **Google Auth Platform** > **Audience**: User type **External**, Publishing status **Testing**. Under **Test users**, **Add users** > your own Google account (the one that owns the channel) > **Save**.
 4. **Google Auth Platform** > **Data Access** > **Add or remove scopes** > tick `https://www.googleapis.com/auth/youtube` (Manage your YouTube account) > **Update** > **Save**. It is the only YouTube scope Google's device sign-in allows that can upload.
 5. **Google Auth Platform** > **Clients** > **Create client** > Application type **TVs and Limited Input devices** > name `Clips Kitty Fire Kitty server` > **Create**. Keep the window with the **client ID** and **client secret** open.
@@ -111,7 +111,8 @@ Then in the SSH window:
 7. Paste the **client ID**, press Enter, then the **client secret**, press Enter. Nothing shows while you type.
 8. It shows an address (`https://www.google.com/device`) and a code. On your PC, open the address, type the code, pick your channel, click past "Google hasn't verified this app" (**Continue**: it is your own app), and press **Allow**.
 9. It says **Connected to the YouTube channel "..."**. The sign-in is saved on the server for the engine only (a 0600 file), never in the repo.
-10. In Testing mode Google ends the sign-in after **7 days**. The page then says "Sign in again"; run step 6 again. Never paste the client secret to the agent.
+10. In Testing mode Google ends the sign-in after **7 days**. The page then says "Sign in again"; run step 6 again (press Enter at the client ID question to reuse the saved client). Never paste the client secret to the agent.
+11. Before you submit: **Google Auth Platform** > **Audience** > **Publish app** (In production, free; the "unverified app" warning only shows to you), then run `sudo bash deploy/youtube-connect.sh --production`, so the sign-in does not end after 7 days during judging.
 
 ### 4b. Let the agents' test browser in, then lock it down (3 minutes)
 When a builder asks for it.

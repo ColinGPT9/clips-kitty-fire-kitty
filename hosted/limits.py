@@ -8,6 +8,7 @@ count (CK_LIMIT_RUN_IP=8), and the plain settings below for the rest.
     peek(kind, key)  -> bool   would allow() say yes (counts nothing)
     room(kind, key)  -> int    how many more allow() would say yes to
     hit(kind, key)             count one without asking (wrong passphrases)
+    take(kind, key, n) -> bool True and n counted at once, or False and none
     render_slot()              one animation render at a time, server-wide
 """
 
@@ -104,6 +105,19 @@ def allow(kind: str, key: str) -> bool:
         if len(q) >= count:
             return False
         q.append(now)
+        return True
+
+
+def take(kind: str, key: str, n: int) -> bool:
+    """Count n at once if all n fit, under one lock (no race between two
+    requests); otherwise count none and return False."""
+    with _lock:
+        count, _ = limit(kind)
+        now = time.time()
+        q = _window(kind, key, now)
+        if len(q) + n > count:
+            return False
+        q.extend([now] * n)
         return True
 
 

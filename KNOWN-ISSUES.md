@@ -16,18 +16,15 @@ If you publish from the editor and the video arrives on your channel as
 **private** when you asked for public, this is why, and it is not something
 Clips Kitty can fix.
 
-YouTube restricts uploads made through the API by any Google Cloud project that
-has not passed its free compliance audit. The lock is **permanent**: you cannot
-change the video to public in YouTube Studio afterwards, and there is no appeal.
-The only remedy is uploading the video again from an audited project.
+Since 2 November 2026, YouTube no longer locks uploads from an unaudited Google
+Cloud project to private. A channel's own upload settings can still make an
+upload private.
 
-Clips Kitty reads the privacy back after every upload and tells you when this
-has happened, rather than reporting success for a video nobody can watch.
+Clips Kitty reads back the privacy YouTube applied after every upload and shows
+it, rather than reporting success for a video nobody can watch.
 
-**What to do:** submit the
-[YouTube API Services audit form](https://support.google.com/youtube/contact/yt_api_form)
-before you rely on public publishing. Uploading as **unlisted** or **private** is
-not affected, so it is a usable workflow in the meantime.
+**What to do:** check the channel's upload defaults in YouTube Studio
+(Settings, Upload defaults), then change the video to public there.
 
 ## Your YouTube sign-in expires weekly if the consent screen is on "Testing"
 

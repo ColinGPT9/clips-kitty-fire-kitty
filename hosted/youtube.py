@@ -90,12 +90,17 @@ def sign_in_expires_at(d) -> str | None:
 
 
 def _refresh_failed_since_sign_in(d) -> bool:
-    """The newest publish job failed because the sign-in no longer works, and
-    no new sign-in has happened since."""
+    """The newest finished publish job (done or failed) failed because the
+    sign-in no longer works, and no new sign-in has happened since. A later
+    upload that went through clears it, and so does any other failure (a
+    network error is not a sign-in failure)."""
     row = d.conn.execute(
-        "SELECT error, updated_at FROM publish_jobs WHERE status = 'failed' ORDER BY id DESC LIMIT 1"
+        "SELECT status, error, updated_at FROM publish_jobs WHERE status IN ('done', 'failed') "
+        "ORDER BY id DESC LIMIT 1"
     ).fetchone()
-    if row is None or not str(row["error"] or "").startswith(SIGN_IN_AGAIN[:14]):
+    if row is None or row["status"] != "failed":
+        return False
+    if not str(row["error"] or "").startswith(SIGN_IN_AGAIN[:14]):
         return False
     signed = _parse(d.get_flag(SIGNED_IN_FLAG, "") or "")
     failed = _parse(str(row["updated_at"] or ""))

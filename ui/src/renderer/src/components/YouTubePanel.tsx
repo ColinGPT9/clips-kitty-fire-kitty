@@ -353,7 +353,7 @@ function PublishedBanner({ record }: { record: PublishRecord }): JSX.Element {
       {locked && (
         <p className="text-muted">
           {t(
-            'This happens when the Google Cloud project has not passed YouTube’s free API audit. It cannot be changed in Studio - the video has to be uploaded again from an audited project.'
+            'YouTube applied private. Since 2 November 2026 YouTube no longer locks uploads from an unaudited Google Cloud project, so this usually comes from the channel’s own upload settings. Check them in YouTube Studio.'
           )}
         </p>
       )}

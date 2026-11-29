@@ -343,13 +343,13 @@ function SetupWizard(props: WizardProps): JSX.Element {
 
   return (
     <div className="space-y-3 text-sm">
-      {/* Stated before anything else, because it is the one thing that can
-          make this whole feature useless and no code can work around it. */}
+      {/* Stated before anything else: what YouTube does with an upload's
+          privacy, and that the app reads it back. */}
       <div className="border border-warn/60 bg-warn/10 rounded-lg p-3 space-y-1">
         <p className="text-xs font-medium text-warn">{t('Read this first')}</p>
         <p className="text-[11px]">
           {t(
-            'Until your Google Cloud project passes YouTube’s free audit, YouTube locks every video uploaded through it to private - permanently. You cannot make it public afterwards in Studio; the only fix is uploading it again from an audited project. Clips Kitty checks after each upload and tells you if it happened.'
+            'Since 2 November 2026, YouTube no longer locks uploads from an unaudited Google Cloud project to private. A channel’s own settings can still make an upload private, so Clips Kitty reads back the privacy YouTube applied after each upload and shows it.'
           )}
         </p>
         <button className="text-[11px] text-accent hover:underline" onClick={open(AUDIT_FORM)}>

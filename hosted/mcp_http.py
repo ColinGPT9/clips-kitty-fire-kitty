@@ -10,8 +10,8 @@ and falls back to initialize.
 What changes from the stdio server, all here:
   - sessions are bound to the visitor that made them, kept in memory for 2 h;
   - Origin must be one of CK_ALLOWED_ORIGINS, else 403 (the spec's MUST);
-  - the page sees only OFFERED_TOOLS. HUMAN_ONLY tools answer with the box's
-    NEEDS_CLICK (server/agent.py), any other hidden tool "not part of the web
+  - the page sees only OFFERED_TOOLS. HUMAN_ONLY tools answer with this
+    module's NEEDS_CLICK (only publish_plan, which the web version offers), any other hidden tool "not part of the web
     demo". The HyperFrames tools (hyperframes_catalog, hyperframes_guide,
     add_animation, remove_animations) are hidden: the animations stay in the
     desktop app. queue_video loses publish_when_done (and branding: the demo
@@ -54,6 +54,10 @@ SESSION_S = 2 * 3600
 MAX_SESSIONS = 5000
 
 NOT_IN_DEMO = "That is not part of the web demo."
+# The web version's answer to a HUMAN_ONLY tool. server/agent.NEEDS_CLICK
+# names tools the web version does not offer, so it is not used here.
+NEEDS_CLICK = ("Not done: posting needs the owner's click on the plan card. Call publish_plan "
+               "with the clip ids so the card shows, and tell the person.")
 NO_DOWNLOADS = "The web demo can't download videos. Upload a file or use the sample."
 NO_BRANDING = "There is no branding in the web demo, so the clips have none."
 TOO_MANY = ("That is the most AI Chat can do in an hour in the web demo. "
@@ -217,7 +221,7 @@ def call_tool(name: str, arguments, visitor: str) -> dict:
 
     if name not in OFFERED_TOOLS:
         if name in agent.HUMAN_ONLY:
-            return mcp._tool_text(agent.NEEDS_CLICK)
+            return mcp._tool_text(NEEDS_CLICK)
         return mcp._tool_text(NOT_IN_DEMO, is_error=True)
     if not limits.allow("box_message", visitor):
         return mcp._tool_text(TOO_MANY, is_error=True)
@@ -246,6 +250,7 @@ def call_tool(name: str, arguments, visitor: str) -> dict:
     # The box's own rule: HUMAN_ONLY refused, publish_when_done dropped and
     # the model told that posting takes a click.
     text, _ = agent.guarded_call(name, args, run)
+    text = text.replace(agent.NEEDS_CLICK, NEEDS_CLICK)
     out = dict(result) if result else mcp._tool_text(text)
     if notes or text != (out.get("content") or [{}])[0].get("text"):
         out["content"] = [{"type": "text", "text": "\n".join([text, *notes])}]

@@ -473,8 +473,10 @@ class PublishWorker(threading.Thread):
         """A minute after an upload, read the video back.
 
         Three things only become visible after YouTube processes the file:
-        rejection (duplicate, copyright), processing failure, and confirmation
-        that an unaudited project had its upload locked to private. One
+        rejection (duplicate, copyright), processing failure, and the privacy
+        YouTube actually applied (since 2 November 2026 YouTube no longer locks
+        an unaudited project's uploads, but a channel's own settings can still
+        make one private). One
         quota unit each, and without it the app would report success for a
         video that never plays.
         """

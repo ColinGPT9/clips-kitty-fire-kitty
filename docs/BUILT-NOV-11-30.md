@@ -6,7 +6,7 @@ PR numbers link to pull requests in [ColinGPT9/clips-studio](https://github.com/
 
 ## 1. Before Nov 11: the existing app
 
-Clips Kitty 2.1.0, a Windows desktop app: the pipeline (Whisper transcription, the clip-picking prompts, YOLOv8 and TalkNet framing, PANNs game sounds, RapidOCR game text, captions, gaming split layouts, sports modes), the local engine API, the MCP server over stdio, and posting to social media through a scheduling service.
+Clips Kitty 2.1.0, a Windows desktop app: the pipeline (Whisper transcription, the clip-picking prompts, YOLOv8 and TalkNet framing, PANNs game sounds, RapidOCR game text, captions, gaming split layouts, sports modes), the local engine API, the MCP server over stdio, and posting. The app already had a YouTube Data API uploader (`publish/youtube_shorts.py`, added on June 11, 2026 in f06c15f2) that posts a clip straight to the user's own YouTube channel, and it already posted to other platforms through a scheduling service (added on September 19, 2026 in 1b6875fa).
 
 **The cut-off commit** is the last commit on the branch dated before Nov 11, 2026, 00:00 Eastern time:
 
@@ -19,7 +19,7 @@ git log -1 --before=2026-11-11T00:00 HEAD
 
 ## 2. Built Nov 11 to 30 in Clips Kitty (then carried into Clips Kitty Fire Kitty)
 
-From `git log --reverse 24edc484..HEAD`, star-goal and badge commits left out.
+From `git log --reverse 24edc484..HEAD`, star-goal and badge commits left out. The Nov 29 commits that post straight to YouTube Shorts from the web version (dae11ebc, 3284ccbc, 11a5c612 and the follow-up fixes) are in Clips Kitty Fire Kitty only, so they are listed in section 3.
 
 ### The text box and HyperFrames (the two pieces Clips Kitty Fire Kitty builds on)
 
@@ -79,10 +79,18 @@ Everything below is new in this repo and sits behind the hosted switch (`CLIPS_K
 - **Speech to text with Gemini** (`transcription/browser.py`, `hosted/bridge.py`, `ui/src/renderer/src/hosted/hybrid.ts`): the video's sound goes to the page in parts, and cloud Gemini turns it into text through Firebase AI Logic. The server runs no AI model: in hosted mode every local model loader refuses to run (`core/local_models.py`).
 - **The gaming layout picker on the web page** (`ui/src/renderer/src/hosted/LayoutStep.tsx`, `ui/src/renderer/src/components/GamingLayoutEditor.tsx`, `gaming/run.py`, `hosted/inputs.py`): the visitor places the facecam and game boxes on frames of their own video, and the render stacks them.
 - **Visitor isolation, uploads, limits, 24-hour clean-up** (`hosted/`).
-- **Posting straight to YouTube Shorts with YouTube's own API, on the owner's click** (`hosted/youtube.py`, `hosted/youtube_connect.py`, `deploy/youtube-connect.sh`, `hosted/guard.py`, `hosted/mcp_http.py`): AI Chat plans the post with the MCP tool `publish_plan`, and only the owner's click on the plan card uploads it with Google's YouTube Data API v3. The owner signs in once on the server with Google's device sign-in.
+- **Posting straight to YouTube Shorts with YouTube's own API, on the owner's click** (`hosted/youtube.py`, `hosted/youtube_connect.py`, `deploy/youtube-connect.sh`, `hosted/guard.py`, `hosted/mcp_http.py`): AI Chat plans the post with the MCP tool `publish_plan`, and only the owner's click on the plan card uploads it with Google's YouTube Data API v3, through the desktop app's existing uploader (section 1). What is new is the web version around it: the owner's device sign-in on the server, the owner-only click, the limits and the plan card on the page.
 - **The web page** (`ui/vite.hosted.config.mts`, `ui/src/renderer/hosted.html`, `ui/src/renderer/src/hosted/`), with the Clips Kitty Fire Kitty name, theme and mascot.
 - **Hosting** (`firebase.json`, `deploy/`): Firebase Hosting for the page; the Lightsail setup script, Caddy for HTTPS, and the systemd unit with the engine's own system user.
 - **Docs**: this page, [docs/HYBRID.md](HYBRID.md), [docs/HOSTED-SETUP.md](HOSTED-SETUP.md).
+
+Posting straight to YouTube Shorts was built on Nov 29:
+
+| Date | Commit | What |
+|---|---|---|
+| Nov 29 | dae11ebc | The plan card posts straight to YouTube Shorts on the web page |
+| Nov 29 | 3284ccbc | The engine side: the owner's device sign-in, the owner-only click, limits and plain words |
+| Nov 29 | 11a5c612 | Merge of the two |
 
 The commit list for this part is added at the submission tag (`buildhybridai-2026`):
 

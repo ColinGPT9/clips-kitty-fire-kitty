@@ -645,9 +645,10 @@ class StateDB:
             ("end_s", "REAL NOT NULL DEFAULT 0"),
             ("title", "TEXT NOT NULL DEFAULT ''"),
             ("privacy", "TEXT NOT NULL DEFAULT ''"),  # what we asked for
-            # What YouTube actually applied. These differ when an unaudited API
-            # project has its uploads locked private, which is unappealable and
-            # invisible unless it is read back and compared.
+            # What YouTube actually applied. Since 2 November 2026 YouTube no
+            # longer locks an unaudited project's uploads, but a channel's own
+            # settings can still make one private, which is invisible unless it
+            # is read back and compared.
             ("actual_privacy", "TEXT NOT NULL DEFAULT ''"),
             ("publish_at", "TEXT NOT NULL DEFAULT ''"),  # UTC RFC3339, '' = published now
             ("channel_id", "TEXT NOT NULL DEFAULT ''"),

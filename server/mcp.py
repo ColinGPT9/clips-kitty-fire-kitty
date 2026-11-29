@@ -1001,6 +1001,9 @@ def _publish_status(args: dict) -> str:
                 f"Clip {clip_id} is on YouTube as {upload.get('youtube_id')}, "
                 f"{upload.get('actual_privacy') or upload.get('privacy')}."
             )
+        last = out.get("last_job")
+        if isinstance(last, dict) and last.get("status") == "failed":
+            return f"Clip {clip_id}: failed ({last.get('error') or 'no reason was given'})"
         return f"Clip {clip_id} has not been published."
     uploads = _request("GET", "/youtube/uploads")
     rows = uploads if isinstance(uploads, list) else uploads.get("uploads") or []

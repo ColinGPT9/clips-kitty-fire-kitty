@@ -396,6 +396,14 @@ def _youtube_ready(ctx) -> dict:
     return status
 
 
+def _youtube_enabled() -> bool:
+    """YouTube posting is switched on. When it is off the plan route itself
+    answers 404, so a visitor's preview keeps the plain 409 words instead."""
+    from server import youtube_service as service
+
+    return bool(_with_db(service.is_enabled))
+
+
 def _clip_ids(raw, cap: int) -> list[int]:
     if not isinstance(raw, list) or not raw:
         raise Deny(400, "No clips were chosen.")
@@ -437,7 +445,10 @@ def _yt_plan(ctx, m, plan):
             _youtube_ready(ctx)
         except Deny as e:
             # A used-up quota still plans: the route itself says so in a warning.
-            if e.status != 429:
+            # A visitor's preview also goes through on any other not-ready
+            # reason (an expired sign-in after 7 days, say), so the card still
+            # shows; only the owner's execute stays strict.
+            if e.status != 429 and (ctx["owner"] or not _youtube_enabled()):
                 raise
         return {"clip_ids": ids, "privacy": "public"}
     plan.body = check
@@ -471,19 +482,14 @@ def _yt_execute(ctx, m, plan):
         for cid in ids:
             _see_clip(ctx, cid)
         _youtube_ready(ctx)
-        if limits.room("owner_upload", "owner") < len(ids):
+        # Counted before the uploads start, under one lock, so two requests
+        # at once cannot both pass with 10.
+        if not limits.take("owner_upload", "owner", len(ids)):
             raise Deny(429, youtube.TOO_MANY_UPLOADS)
         # Public, now: no schedule, nothing else the page sent.
         return {"items": [{"clip_id": cid, "title": titles.get(cid), "privacy": "public",
                            "publish_at": None} for cid in ids]}
     plan.body = check
-
-    def count(status, data):
-        if status == 200 and isinstance(data, dict):
-            for _ in data.get("started") or []:
-                limits.hit("owner_upload", "owner")
-        return data
-    plan.response = count
 
 
 @rule("GET", "/youtube/uploads")

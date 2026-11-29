@@ -9,7 +9,9 @@ among that flow's allowed scopes, and youtube.upload is not on that list, so
 this asks for the youtube scope, which includes uploading.
 
   1. It asks for the OAuth client ID and client secret of a
-     "TVs and Limited Input devices" client. Nothing typed is shown.
+     "TVs and Limited Input devices" client. Nothing typed is shown, and it
+     stops if it cannot hide what is typed. On a reconnect, Enter reuses the
+     saved client.
   2. It asks Google for a code and prints the address and the code.
   3. The owner opens the address on his PC, types the code, picks his
      channel and allows it. This waits meanwhile.
@@ -30,6 +32,7 @@ import getpass
 import os
 import sys
 import time
+import warnings
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -204,6 +207,32 @@ def _ask(ask, prompt: str) -> str:
     return value
 
 
+def saved_client(data_dir: Path) -> tuple[str, str] | None:
+    """The client ID and secret saved by an earlier sign-in, or None."""
+    from core import secrets
+    from publish.youtube_shorts import CLIENT_SECRET
+
+    stored = secrets.load(Path(data_dir), CLIENT_SECRET) or {}
+    client = stored.get("installed") or stored.get("web") or {}
+    client_id, client_secret = str(client.get("client_id") or ""), str(client.get("client_secret") or "")
+    return (client_id, client_secret) if client_id and client_secret else None
+
+
+def _ask_client(ask, out, data_dir: Path) -> tuple[str, str]:
+    """Step 1. On a reconnect, Enter at the client ID reuses the saved client."""
+    saved = saved_client(data_dir)
+    if saved is not None:
+        out("Press Enter to reuse the saved client, or paste a new client ID.")
+        typed = (ask("OAuth client ID (TVs and Limited Input devices): ") or "").strip()
+        if not typed:
+            return saved
+        if any(c.isspace() for c in typed):
+            raise ConnectError("That was empty or had spaces in it.")
+        return typed, _ask(ask, "OAuth client secret: ")
+    return (_ask(ask, "OAuth client ID (TVs and Limited Input devices): "),
+            _ask(ask, "OAuth client secret: "))
+
+
 def main(argv=None, *, http=None, ask=getpass.getpass, out=print, sleep=time.sleep,
          clock=time.monotonic) -> int:
     parser = argparse.ArgumentParser(prog="python -m hosted.youtube_connect")
@@ -218,8 +247,14 @@ def main(argv=None, *, http=None, ask=getpass.getpass, out=print, sleep=time.sle
         http = requests.Session()
     try:
         out("Nothing shows on screen while you type. That is normal.")
-        client_id = _ask(ask, "OAuth client ID (TVs and Limited Input devices): ")
-        client_secret = _ask(ask, "OAuth client secret: ")
+        with warnings.catch_warnings():
+            # getpass falls back to reading stdin, with what is typed shown on
+            # screen, when it cannot open the terminal. Stop instead.
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            try:
+                client_id, client_secret = _ask_client(ask, out, Path(args.data_dir))
+            except getpass.GetPassWarning:
+                raise ConnectError("Run it from an SSH terminal.") from None
         code = device_code(http, client_id)
         out("")
         out(f"On your PC, open {code.get('verification_url') or code.get('verification_uri')}")
