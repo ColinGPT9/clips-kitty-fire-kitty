@@ -337,6 +337,7 @@ def test_sign_in_and_settings_routes_stay_closed(hosted, monkeypatch, method, pa
 
 
 def test_the_model_plans_but_never_uploads():
+    pytest.importorskip("fastapi")
     from hosted import mcp_http, session
     from server import agent
 
