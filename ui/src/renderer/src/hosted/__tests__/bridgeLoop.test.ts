@@ -175,4 +175,42 @@ test('a failed prompt stops the "still working" calls too', async () => {
   assert.equal(activityState()[0].state, 'failed')
 })
 
+test('a speech part shows as a Cloud row with the speech reason', async () => {
+  resetActivity()
+  const speech: BridgePrompt = {
+    ...PROMPT,
+    id: 'p_s1',
+    purpose: 'Transcribing speech',
+    kind: 'audio',
+    audio: { mime: 'audio/mpeg', data: 'SUQz', seconds: 64 }
+  }
+  const heard: BridgeAnswer = { text: '{"language":"en","segments":[]}', source: 'in_cloud', reason: 'audio_cloud_only', model: 'gemini-3.5-flash-lite', ms: 900 }
+  const e = engine([Response.json(speech)])
+  let given: BridgePrompt | null = null
+  await pollOnce(
+    deps(e.fetch, async (p) => {
+      given = p
+      return heard
+    })
+  )
+  assert.deepEqual((given as BridgePrompt | null)?.audio, speech.audio)
+  // The list's words come through i18n, which reads localStorage when loaded.
+  const store = new Map<string, string>()
+  ;(globalThis as { localStorage?: unknown }).localStorage ??= {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v)
+  }
+  // This runner bundles JSX the classic way, so the badge needs React in scope.
+  ;(globalThis as { React?: unknown }).React ??= await import('react')
+  const { reasonText, SourceBadge } = await import('../ActivityList')
+  const row = activityState()[0]
+  assert.deepEqual([row.purpose, row.source, row.reason, row.state], ['Transcribing speech', 'in_cloud', 'audio_cloud_only', 'done'])
+  assert.equal(
+    reasonText(row.reason),
+    'Speech goes to cloud Gemini: Firebase AI Logic sends only text and pictures to Gemini Nano.'
+  )
+  const badge = SourceBadge({ source: row.source })
+  assert.ok(badge && JSON.stringify(badge.props).includes('Cloud'))
+})
+
 void run()

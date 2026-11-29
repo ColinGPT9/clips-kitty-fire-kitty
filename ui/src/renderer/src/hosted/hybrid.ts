@@ -18,6 +18,8 @@
  *  5. The JSON check: a device answer that isn't JSON is asked again in the
  *     cloud. A cloud failure is retried once after 2 s.
  *  6. The badge: where it ran (inferenceSource) and why.
+ *  7. Speech (kind 'audio'): always the cloud, with the sound as inlineData
+ *     and the JSON schema; the device model is never asked.
  *
  *  The logic is runPromptWith(deps, p), so tests drive it with fake models. */
 import {
@@ -36,8 +38,10 @@ export interface BridgePrompt {
   id: string
   job_id?: number | null
   purpose: string
-  kind: 'json' | 'text' | string
+  kind: 'json' | 'text' | 'audio' | string
   prompt: string
+  /** Only for kind 'audio': one part of the video's sound, base64. */
+  audio?: { mime: string; data: string; seconds: number } | null
   schema?: Record<string, unknown> | null
   max_output_tokens?: number | null
   deadline_s?: number
@@ -54,6 +58,7 @@ export type Reason =
   | 'device_error'
   | 'device_slow'
   | 'device_bad_json'
+  | 'audio_cloud_only'
 
 /** The body of POST /hosted/prompts/{id}/answer. */
 export interface BridgeAnswer {
@@ -109,6 +114,9 @@ export function chooseCloudReason(
   status: DeviceStatus,
   budget: number
 ): Reason | null {
+  // Firebase AI Logic sends only text and pictures to Gemini Nano, so sound
+  // always goes to the cloud. Checked first, so the reason is never another.
+  if (p.kind === 'audio') return 'audio_cloud_only'
   if (!hasDeviceApi) return 'no_device_api'
   if (status !== 'available') return 'device_unavailable'
   if (p.kind !== 'json' && p.kind !== 'text') return 'device_unavailable'
@@ -121,13 +129,18 @@ export function chooseCloudReason(
  *  device reads its own instance's responseConstraint. */
 export function buildRequest(p: BridgePrompt): GenerateRequest {
   const generationConfig: NonNullable<GenerateRequest['generationConfig']> = {}
-  if (p.kind === 'json') {
+  // An audio prompt asks for JSON too (its phrases, with their times).
+  if (p.kind === 'json' || p.kind === 'audio') {
     generationConfig.responseMimeType = 'application/json'
     if (p.schema) generationConfig.responseSchema = toFirebaseSchema(p.schema) as SchemaRequest
   }
   if (p.max_output_tokens) generationConfig.maxOutputTokens = p.max_output_tokens
+  const parts: GenerateRequest['contents'][number]['parts'] = [{ type: 'text', text: p.prompt }]
+  if (p.kind === 'audio' && p.audio) {
+    parts.push({ type: 'inlineData', inlineData: { mimeType: p.audio.mime, data: p.audio.data } })
+  }
   return {
-    contents: [{ role: 'user', parts: [{ type: 'text', text: p.prompt }] }],
+    contents: [{ role: 'user', parts }],
     ...(Object.keys(generationConfig).length ? { generationConfig } : {})
   }
 }
@@ -193,6 +206,12 @@ export async function runPromptWith(deps: HybridDeps, p: BridgePrompt): Promise<
     model: source === 'on_device' ? DEVICE_MODEL : cloudModel,
     ms: Math.max(0, Math.round(deps.now() - started))
   })
+
+  // Sound: the cloud only. The device model is never made or asked.
+  if (p.kind === 'audio') {
+    if (!p.audio || !p.audio.data) throw new Error('The speech part came with no sound.')
+    return done(await cloudCall(deps, req), 'in_cloud', 'audio_cloud_only')
+  }
 
   // The device's own schema asks for every item the prompt lists
   // (deviceSchema.ts); the cloud keeps the plain one in req.
@@ -276,7 +295,8 @@ export const REASON_TEXT: Record<Reason, string> = {
   no_device_api: "this browser can't run Gemini Nano",
   device_error: 'device failed, retried in the cloud',
   device_slow: 'device slow, finished in the cloud',
-  device_bad_json: 'device answer was not valid JSON, retried in the cloud'
+  device_bad_json: 'device answer was not valid JSON, retried in the cloud',
+  audio_cloud_only: 'Speech goes to cloud Gemini: Firebase AI Logic sends only text and pictures to Gemini Nano.'
 }
 
 // ---- Chrome's model and the real Firebase models --------------------------------

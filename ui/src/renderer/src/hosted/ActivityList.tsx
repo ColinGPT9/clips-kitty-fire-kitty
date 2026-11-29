@@ -12,7 +12,8 @@ const REASONS: Record<string, string> = {
   no_device_api: 'this browser has no on-device Gemini',
   device_error: 'the device failed, so it was retried in the cloud',
   device_bad_json: "the device's answer wasn't usable, so it was retried in the cloud",
-  device_slow: 'the device was slow, so the cloud answered first'
+  device_slow: 'the device was slow, so the cloud answered first',
+  audio_cloud_only: 'Speech goes to cloud Gemini: Firebase AI Logic sends only text and pictures to Gemini Nano.'
 }
 
 export function reasonText(reason: string | null | undefined): string {

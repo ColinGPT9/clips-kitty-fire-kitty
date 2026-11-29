@@ -93,7 +93,8 @@ export default function GeminiPanel(): JSX.Element {
           <span>
             <span className="font-semibold text-success">{t('Gemini Nano is ready on this computer.')}</span>{' '}
             <span className="text-muted">
-              {t('Prompts that fit run here, on your device. Bigger ones go to Gemini in the cloud.')}
+              {t('Prompts that fit run here, on your device. Bigger ones go to Gemini in the cloud.')}{' '}
+              {t('Speech goes to cloud Gemini: Firebase AI Logic sends only text and pictures to Gemini Nano.')}
             </span>
           </span>
         </p>

@@ -74,13 +74,27 @@ export function fakeFromSchema(schema: unknown, prompt: string, key = ''): unkno
   }
 }
 
+/** A speech part's answer: one phrase every 5 s across the part, so a
+ *  rehearsal never stalls and still has words to clip. */
+export function fakeSpeech(seconds: number): { language: string; segments: { start: number; end: number; text: string }[] } {
+  const total = Number.isFinite(seconds) && seconds > 0 ? seconds : 0
+  const segments: { start: number; end: number; text: string }[] = []
+  for (let n = 1, start = 0; start < total; n += 1, start += 5) {
+    const end = Math.round(Math.min(start + 4.5, total) * 100) / 100
+    if (end <= start) break
+    segments.push({ start, end, text: `Fake speech part ${n} for the rehearsal.` })
+  }
+  return { language: 'en', segments }
+}
+
 /** A bridge prompt answered from canned rules, with a believable badge. */
 export async function fakeRunPrompt(p: BridgePrompt): Promise<BridgeAnswer> {
   const started = Date.now()
   await pause(400)
   const reason = chooseCloudReason(p, true, status, BUDGET)
   let text: string
-  if (p.kind === 'json') text = JSON.stringify(fakeFromSchema(p.schema ?? { type: 'object' }, p.prompt))
+  if (p.kind === 'audio') text = JSON.stringify(fakeSpeech(Number(p.audio?.seconds ?? 0)))
+  else if (p.kind === 'json') text = JSON.stringify(fakeFromSchema(p.schema ?? { type: 'object' }, p.prompt))
   else text = 'OK'
   return {
     text,
