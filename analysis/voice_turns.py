@@ -110,6 +110,10 @@ def weights_path(name: str = SPEAKER) -> Path:
 def available() -> bool:
     """True when voices can be told apart. Without the models, captions stay
     one colour."""
+    from core.local_models import is_hosted
+
+    if is_hosted():
+        return False
     try:
         import numpy  # noqa: F401
         import onnxruntime  # noqa: F401
@@ -121,6 +125,9 @@ def available() -> bool:
 def load(name: str = SPEAKER):
     """A model's session. Cached: loading costs a tenth of a second, a
     video's clips all use the one."""
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("voice models")
     with _load_lock:
         if name not in _sessions:
             import onnxruntime as ort

@@ -88,6 +88,10 @@ def weights_path() -> Path:
 def available() -> bool:
     """True when speaker detection can actually run. Callers fall back to the
     motion heuristic rather than failing a render."""
+    from core.local_models import is_hosted
+
+    if is_hosted():
+        return False
     return weights_path().exists() and _VENDOR.exists()
 
 
@@ -95,6 +99,9 @@ def _load():
     """Build the network and load the checkpoint. Cached: this is expensive
     and every clip in a video needs it."""
     global _model, _head
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("TalkNet")
     if _model is not None:
         return _model, _head
 

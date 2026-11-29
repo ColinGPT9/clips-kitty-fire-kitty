@@ -148,6 +148,9 @@ def _faces(frame):
     """Face boxes in a frame, biggest first, or [] when detection is not
     available. Never raises: see core/binaries.haar_cascade for why a missing
     cascade is a normal condition rather than a fault."""
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("Haar face cascade")
     import cv2
 
     from core.binaries import haar_cascade

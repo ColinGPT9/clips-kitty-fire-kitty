@@ -53,6 +53,10 @@ def weights_path() -> Path:
 def available() -> bool:
     """True when game sounds can be listened for. Without the weights the
     gaming profile goes on without this signal."""
+    from core.local_models import is_hosted
+
+    if is_hosted():
+        return False
     try:
         import torch  # noqa: F401
     except ImportError:
@@ -115,6 +119,9 @@ def load():
     """The network with its weights, on the GPU when the build can use one.
     Cached: loading costs a second, a video only needs it once."""
     global _model
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("PANNs")
     if _model is not None:
         return _model
     import torch

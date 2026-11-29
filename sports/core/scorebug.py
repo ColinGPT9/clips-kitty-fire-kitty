@@ -199,6 +199,9 @@ def pieces(img, ocr) -> list[tuple[tuple, str]]:
 def rec_line(img) -> str:
     """The box read as one line by the recogniser alone (no text search)."""
     global _rec_engine
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("RapidOCR")
     import cv2
 
     if _rec_engine is None:

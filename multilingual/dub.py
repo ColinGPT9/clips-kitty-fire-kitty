@@ -105,6 +105,9 @@ def ensure_voice(language: str, voices_dir: Path, voice_id: str | None = None) -
     if installed:
         return installed
 
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("Piper voice")
     print(f"      Downloading the {language} voice ({name})…")
     try:
         from piper.download_voices import download_voice
@@ -174,6 +177,9 @@ def _load_voice(model: Path):
     package directory — that resolves correctly both in a checkout and inside
     the frozen bundle, where the data ships alongside the module.
     """
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("Piper voice")
     key = str(model)
     voice = _voices.get(key)
     if voice is None:

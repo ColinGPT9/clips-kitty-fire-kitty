@@ -485,6 +485,9 @@ def download(data_dir, ref: dict, *, fetcher=fetch_https, fetch_json=get_json, a
     manifest gives, and refused on a mismatch. Pickle-format files need
     `allow_pickle` (the user's say on the install screen). Raises ModelError.
     """
+    from core.local_models import refuse_in_hosted
+
+    refuse_in_hosted("plugin model download")
     if ref["source"] == "ollama":
         raise ModelError(f"{ref['name']}: {OLLAMA_MODELS}.")
     if ref["source"] not in ("huggingface", "url"):
