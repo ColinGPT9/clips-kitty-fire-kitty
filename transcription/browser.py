@@ -33,7 +33,7 @@ from transcription import cloud
 NOT_HOSTED = "The browser transcription backend is only for Clips Kitty Fire Kitty."
 PURPOSE = "Transcribing speech"
 CHUNK_S = 60.0          # seconds of video per part (can drop to 30 if the times prove poor)
-OVERLAP = 2.0           # seconds of audio shared with each neighbouring part
+OVERLAP = 6.0           # seconds of audio shared with each neighbouring part (the prompt's longest phrase)
 SILENCE_DB = "-50dB"    # a part quieter than this from start to end is silent
 # Thinking tokens count against this on a thinking model, so leave room for
 # them on top of a minute of phrases.
@@ -129,7 +129,11 @@ def transcribe(video_path: Path, video_id: str, transcript_dir: Path, online: di
                 own_end = start + CHUNK_S if i < n - 1 else float("inf")
                 for seg in _phrases(parsed.get("segments"), seconds):
                     s, e = seg["start"] + clip_from, seg["end"] + clip_from
-                    if start <= s < own_end:   # the overlap is context; a phrase belongs where it starts
+                    if not start <= s < own_end:   # the overlap is context; a phrase belongs where it starts
+                        continue
+                    if segments and s < segments[-1].end:   # overlaps the last part's final phrase
+                        s = segments[-1].end
+                    if e > s:
                         segments.extend(_shape(s, e, seg["text"]))
             progress.emit(stage="transcribe", fraction=(i + 1) / n)
     if silent:

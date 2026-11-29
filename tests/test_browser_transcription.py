@@ -34,14 +34,23 @@ def _ffmpeg_ok() -> bool:
 
 @pytest.fixture(scope="module")
 def video(tmp_path_factory):
-    """150 s of sound: a tone 0-55 s and 127-150 s, silence between. So part 1
-    (0-62 s) and part 3 (118-150 s) have sound and part 2 (58-122 s) is silent."""
+    """150 s of sound: a tone 0-50 s and 127-150 s, silence between. So part 1
+    (0-66 s) and part 3 (114-150 s) have sound and part 2 (54-126 s) is silent."""
+    return _tone(tmp_path_factory, "if(lt(t\\,50)+gt(t\\,127)\\,0.5*sin(2*PI*440*t)\\,0)", 150)
+
+
+@pytest.fixture(scope="module")
+def loud_video(tmp_path_factory):
+    """130 s of tone, so every part is sent: 0-66 s, 54-126 s and 114-130 s."""
+    return _tone(tmp_path_factory, "0.5*sin(2*PI*440*t)", 130)
+
+
+def _tone(tmp_path_factory, expr: str, seconds: int) -> Path:
     if not _ffmpeg_ok():
         pytest.skip("FFmpeg is not available")
-    out = tmp_path_factory.mktemp("browser-stt") / "fixture.wav"
-    expr = "if(lt(t\\,55)+gt(t\\,127)\\,0.5*sin(2*PI*440*t)\\,0)"
+    out = tmp_path_factory.mktemp("browser-stt") / f"fixture{seconds}.wav"
     result = subprocess.run(
-        [ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc={expr}:s=16000:d=150", str(out)],
+        [ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc={expr}:s=16000:d={seconds}", str(out)],
         capture_output=True, text=True,
     )
     if result.returncode != 0 or not out.exists():
@@ -102,13 +111,13 @@ def test_parts_offsets_overlap_ownership_and_the_silent_part(video, page, tmp_pa
         # part 1 audio starts at 0: 61 s belongs to part 2's window, dropped here
         {"language": "English", "segments": [{"start": 1.0, "end": 3.0, "text": "Hello there."},
                                              {"start": 61.0, "end": 61.8, "text": "late"}]},
-        # part 3 audio starts at 118: 1.0 is 119 s (part 2's window), dropped; 10 is 128 s
+        # part 3 audio starts at 114: 1.0 is 115 s (part 2's window), dropped; 14 is 128 s
         {"language": "en", "segments": [{"start": 1.0, "end": 1.5, "text": "dup"},
-                                        {"start": 10.0, "end": 12.0, "text": "Back again!"}]},
+                                        {"start": 14.0, "end": 16.0, "text": "Back again!"}]},
     ]
     segments = _run(video, tmp_path)
     assert len(calls) == 2   # the silent middle part is never sent
-    assert [round(c["audio"]["seconds"]) for c in calls] == [62, 32]
+    assert [round(c["audio"]["seconds"]) for c in calls] == [66, 36]
     for c in calls:
         assert c["kind"] == "audio" and c["purpose"] == "Transcribing speech"
         assert c["visitor"] == VISITOR
@@ -118,7 +127,7 @@ def test_parts_offsets_overlap_ownership_and_the_silent_part(video, page, tmp_pa
         assert mp3[:3] == b"ID3" or (mp3[0] == 0xFF and mp3[1] & 0xE0 == 0xE0)
         assert "The language is" not in c["prompt"]
         assert "in-game voices unless a person is clearly talking" in c["prompt"]
-    assert "62-second part" in calls[0]["prompt"]
+    assert "66-second part" in calls[0]["prompt"]
     assert [(s.start, s.end, s.text) for s in segments] == [(1.0, 3.0, "Hello there."), (128.0, 130.0, "Back again!")]
     data = json.loads((tmp_path / "transcripts" / "vid1.json").read_text(encoding="utf-8"))
     assert data["language"] == "en"   # "English" normalized
@@ -136,13 +145,37 @@ def test_clamp_sort_and_drop(video, page, tmp_path):
         {"start": 6.0, "end": 7.0, "text": "   "},
         {"start": "x", "end": 9.0, "text": "bad time"},
         "not a dict",
-        {"start": 50.0, "end": 900.0, "text": "end clamped"},   # clamped to the part's 62 s
+        {"start": 55.0, "end": 900.0, "text": "end clamped"},   # clamped to the part's 66 s
     ]}]
     segments = _run(video, tmp_path)
     got = [(s.start, s.end, s.text) for s in segments]
     assert got[:3] == [(0.0, 2.0, "first"), (2.0, 4.0, "second"), (20.0, 22.0, "third")]
-    assert got[3][0] == 50.0 and got[3][1] == pytest.approx(62.0, abs=0.01)
+    assert got[3][0] == 55.0 and got[3][1] == pytest.approx(66.0, abs=0.01)
     assert len(got) == 4
+
+
+def test_a_phrase_across_a_part_boundary_keeps_its_whole_text(loud_video, page, tmp_path):
+    """A sentence from 59 to 64 s (boundary 60 s) is whole in part 1's audio
+    (0-66 s), so it is kept whole there. Part 2 (audio from 54 s) repeats it at
+    59 s, before its own window: dropped. Part 2's next phrase starts at 63.5 s,
+    inside the kept sentence: pushed forward to 64 s. Part 3's first phrase
+    (120-121 s) lies inside part 2's last one (119-122 s): pushed past its own
+    end, so dropped."""
+    calls, answers = page
+    sentence = "I can't believe he just ran me over."
+    answers += [
+        {"language": "en", "segments": [{"start": 59.0, "end": 64.0, "text": sentence}]},
+        {"language": "en", "segments": [{"start": 5.0, "end": 10.0, "text": sentence},
+                                        {"start": 9.5, "end": 13.0, "text": "That was crazy."},
+                                        {"start": 65.0, "end": 68.0, "text": "Oh no."}]},
+        {"language": "en", "segments": [{"start": 6.0, "end": 7.0, "text": "no"},
+                                        {"start": 9.0, "end": 10.0, "text": "Yes."}]},
+    ]
+    segments = _run(loud_video, tmp_path)
+    assert len(calls) == 3
+    got = [(s.start, s.end, s.text) for s in segments]
+    assert got == [(59.0, 64.0, sentence), (64.0, 67.0, "That was crazy."),
+                   (119.0, 122.0, "Oh no."), (123.0, 124.0, "Yes.")]
 
 
 def test_words_spread_by_length():
