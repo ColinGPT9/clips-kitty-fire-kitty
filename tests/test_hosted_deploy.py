@@ -347,3 +347,11 @@ def test_scripts_parse(name):
     assert b"\r" not in (DEPLOY / name).read_bytes()
     r = subprocess.run([bash, "-n", str(DEPLOY / name)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
+
+
+def test_setup_installs_the_va_api_libraries_ffmpeg_needs_to_fall_back():
+    # The engine decodes with -hwaccel auto. The pinned FFmpeg build aborts
+    # (an implib assertion) when libva-drm.so.2 is missing, instead of falling
+    # back to software decoding on a server with no GPU.
+    install = SETUP.split('install -y -q', 1)[1].split('\n\n', 1)[0]
+    assert 'libva2' in install and 'libva-drm2' in install

@@ -97,10 +97,13 @@ say "Installing system packages (a few minutes)"
 export DEBIAN_FRONTEND=noninteractive
 apt-get "${APT_WAIT[@]}" update -q
 # python + build tools, Caddy for HTTPS, OpenCV's libraries, a font for
-# captions, and acl (to let the engine's user into the repo folder only).
+# captions, acl (to let the engine's user into the repo folder only), and the
+# VA-API libraries: the engine decodes with -hwaccel auto, and this FFmpeg
+# build aborts when libva-drm.so.2 is missing instead of falling back to
+# software decoding on a server with no GPU.
 apt-get "${APT_WAIT[@]}" install -y -q \
 	python3 python3-venv python3-dev build-essential caddy curl ca-certificates git acl \
-	xz-utils fonts-dejavu-core libgl1 libglib2.0-0t64
+	xz-utils fonts-dejavu-core libgl1 libglib2.0-0t64 libva2 libva-drm2
 
 # ---- 3. FFmpeg 8.1, pinned by sha256 -----------------------------------------
 if [ ! -x "/opt/$FFMPEG_NAME/bin/ffmpeg" ]; then
