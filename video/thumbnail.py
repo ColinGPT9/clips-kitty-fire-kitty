@@ -146,8 +146,9 @@ def _font(size: int):
 
 def _faces(frame):
     """Face boxes in a frame, biggest first, or [] when detection is not
-    available. Never raises: see core/binaries.haar_cascade for why a missing
-    cascade is a normal condition rather than a fault."""
+    available. On the desktop it never raises: see core/binaries.haar_cascade
+    for why a missing cascade is a normal condition rather than a fault. In
+    Clips Kitty Fire Kitty it raises LocalModelRefused before loading anything."""
     from core.local_models import refuse_in_hosted
 
     refuse_in_hosted("Haar face cascade")

@@ -112,6 +112,17 @@ def _new_video_id() -> str:
     return "local_" + secrets.token_hex(6)
 
 
+def _from_browser(path: Path) -> bool:
+    """True when a saved transcript was made through the page (source
+    "browser/..."). Any other one (a local Whisper run) is not copied; the run
+    then transcribes through Gemini."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and str(data.get("source") or "").startswith("browser/")
+
+
 def prepare_sample(entry: dict, visitor: str) -> tuple[str, str]:
     """(video id, title): the sample under a new per-visitor id."""
     data_dir = Path(RUNTIME.data_dir)
@@ -123,7 +134,7 @@ def prepare_sample(entry: dict, visitor: str) -> tuple[str, str]:
     transcript = str(entry.get("transcript") or "")
     if transcript:
         t_src = _under_data(transcript)
-        if t_src.is_file():
+        if t_src.is_file() and _from_browser(t_src):
             t_dest = data_dir / "transcripts" / f"{vid}.json"
             t_dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(t_src, t_dest)

@@ -66,6 +66,14 @@ def hosted(monkeypatch):
     local_models.REFUSED.clear()
 
 
+@pytest.fixture(autouse=True)
+def waits(monkeypatch):
+    """The retry's wait, recorded instead of slept."""
+    slept: list[float] = []
+    monkeypatch.setattr(browser, "_sleep", slept.append)
+    return slept
+
+
 @pytest.fixture
 def page(monkeypatch):
     """A fake page: bridge.ask records each call and answers from a list (a
@@ -225,6 +233,22 @@ def test_one_retry_then_success(video, page, tmp_path):
                 LLMError("provider_down", "Gemini couldn't answer"), {"language": "en", "segments": []}]
     segments = _run(video, tmp_path)
     assert len(calls) == 4 and [s.text for s in segments] == ["ok"]
+
+
+@pytest.mark.parametrize("kind", ["provider_down", "rate_limited"])
+def test_a_busy_answer_waits_before_the_second_try(video, page, tmp_path, waits, kind):
+    calls, answers = page
+    answers += [LLMError(kind, "Gemini is busy"), {"language": "en", "segments": []}]
+    _run(video, tmp_path)
+    assert waits == [browser.RETRY_WAIT_S] and browser.RETRY_WAIT_S == 5.0
+
+
+def test_other_failures_retry_at_once(video, page, tmp_path, waits):
+    calls, answers = page
+    answers += ["not json", {"language": "en", "segments": []},
+                LLMError("rejected", "no"), {"language": "en", "segments": []}]
+    _run(video, tmp_path)
+    assert waits == [] and len(calls) >= 4
 
 
 def test_two_failures_fail_the_job_in_plain_words(video, page, tmp_path):

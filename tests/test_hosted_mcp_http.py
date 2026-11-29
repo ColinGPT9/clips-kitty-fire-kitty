@@ -198,6 +198,37 @@ def test_tools_list_is_the_offered_set(client):
     assert "publish_when_done" in full["inputSchema"]["properties"]
 
 
+DESKTOP_QUEUE_TITLE = "Clip a video or stream"
+DESKTOP_QUEUE_TEXT = (
+    "Hand Clips Kitty a YouTube, Twitch or Kick link and it finds the moments worth "
+    "posting, crops them to vertical and captions them, all on this computer. "
+    "Returns a job id; processing a long stream takes a while."
+)
+
+
+def test_queue_video_speaks_of_the_sample_or_an_upload_in_the_web_demo(client):
+    sid = _session(client)
+    tools = _rpc(client, "tools/list", session=sid).json()["result"]["tools"]
+    q = next(t for t in tools if t["name"] == "queue_video")
+    words = " ".join([q["title"], q["description"], q["inputSchema"]["properties"]["url"]["description"]])
+    for banned in ("YouTube", "Twitch", "Kick", "link", "this computer", "stream"):
+        assert banned not in words, banned
+    assert "sample:<name>" in q["description"] and "upload:<video_id>" in q["description"]
+    assert "sample:<name>" in q["inputSchema"]["properties"]["url"]["description"]
+    assert q["inputSchema"]["properties"]["url"]["type"] == "string"
+
+
+def test_queue_video_desktop_text_is_unchanged(client):
+    mcp_http.offered_tools()  # building the web list must not touch the shared one
+    full = next(t for t in mcp.TOOLS if t["name"] == "queue_video")
+    assert full["title"] == DESKTOP_QUEUE_TITLE
+    assert full["description"] == DESKTOP_QUEUE_TEXT
+    assert full["inputSchema"]["properties"]["url"]["description"] == "YouTube, Twitch or Kick link"
+    desktop = mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+    dq = next(t for t in desktop["result"]["tools"] if t["name"] == "queue_video")
+    assert dq["description"] == DESKTOP_QUEUE_TEXT and dq["title"] == DESKTOP_QUEUE_TITLE
+
+
 def test_offered_tools_helper_matches(client):
     assert {t["name"] for t in mcp_http.offered_tools()} == set(mcp_http.OFFERED_TOOLS)
 

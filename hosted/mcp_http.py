@@ -62,6 +62,22 @@ _HIDDEN_ARGS = {
 }
 _SOURCES = ("sample:", "upload:")
 
+# queue_video's words in the web demo. The desktop's (server/mcp.py) talk
+# about links and this computer; here the page's model must only ever offer
+# the sample or the visitor's own upload.
+_HOSTED_TEXT = {
+    "queue_video": {
+        "title": "Make Shorts from the sample or an upload",
+        "description": (
+            "Make Shorts from the GTA 6 sample ('sample:<name>') or a gaming video the "
+            "visitor uploaded ('upload:<video_id>'). Clips Kitty Fire Kitty finds the moments "
+            "worth posting, crops them to vertical with the facecam and game boxes, and "
+            "captions them. Returns a job id; a long video takes a while."
+        ),
+        "url": "'sample:<name>' or 'upload:<video_id>'",
+    },
+}
+
 _clock = time.time  # replaced in tests
 _lock = threading.Lock()
 _sessions: dict[str, tuple[str, float]] = {}   # session id -> (visitor, expires)
@@ -93,6 +109,14 @@ def offered_tools() -> list[dict]:
         hidden = _HIDDEN_ARGS.get(tool["name"])
         if hidden:
             entry["inputSchema"] = _schema_without(entry.get("inputSchema") or {}, hidden)
+        text = _HOSTED_TEXT.get(tool["name"])
+        if text:
+            entry["title"], entry["description"] = text["title"], text["description"]
+            schema = entry.get("inputSchema") or {}
+            props = dict(schema.get("properties") or {})
+            if "url" in props:
+                props["url"] = {**props["url"], "description": text["url"]}
+                entry["inputSchema"] = {**schema, "properties": props}
         out.append(entry)
     return out
 
