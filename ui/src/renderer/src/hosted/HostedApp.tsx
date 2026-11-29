@@ -342,13 +342,15 @@ export default function HostedApp(): JSX.Element {
   const uploadSeq = useRef(0)
   useEffect(() => {
     const req = uploadRunBody(upload, focus)
-    if (!req) return
+    // Not while the picker is open: the run waits for Use this layout (new
+    // boxes) or X (the old ones), so an upload finishing mid-edit can't close it.
+    if (!req || picking) return
     uploadSeq.current += 1
     setUpload(null)
     setPicking(false)
     void startRun(req)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [upload])
+  }, [upload, picking])
 
   const pickFile = async (file: File | undefined): Promise<void> => {
     if (!file) return
@@ -475,6 +477,9 @@ export default function HostedApp(): JSX.Element {
                 </div>
                 <p className="mt-2 text-base sm:text-lg text-muted">
                   {t('Clips Kitty Fire Kitty turns a long video into Shorts with Gemini, on your own computer when it can.')}
+                </p>
+                <p className="mt-1 text-sm text-muted/90">
+                  {t('Made for gaming videos with a facecam, like a GTA 6 stream.')}
                 </p>
                 <p className="mt-1 text-sm text-muted/90">
                   {t('Built on Clips Kitty, the free open-source desktop app. No install, no account.')}{' '}
