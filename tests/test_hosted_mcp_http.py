@@ -241,8 +241,8 @@ def test_human_only_tools_need_the_click(client, engine, name):
     assert engine.calls == []
 
 
-@pytest.mark.parametrize("name", ["start_queue", "export_clip", "queue_local_file", "publish_plan",
-                                  "engine_status", "youtube_status", "uploadpost_status", "made_up"])
+@pytest.mark.parametrize("name", ["start_queue", "export_clip", "queue_local_file", "schedule_clips_plan",
+                                  "engine_status", "woopsocial_status", "uploadpost_status", "made_up"])
 def test_hidden_tools_are_not_part_of_the_demo(client, engine, name):
     sid = _session(client)
     result = _call(client, sid, name, {})
@@ -311,17 +311,21 @@ def test_box_message_limit(client, engine, monkeypatch):
     assert _call(client, sid_b, "list_videos", visitor=B)["isError"] is False
 
 
-def test_schedule_plan_carries_its_items(client, engine):
-    plan = {"items": [{"clip_id": 3, "title": "Best play", "publish_at": "2026-11-28T10:00:00-05:00"}],
-            "platforms": ["youtube"]}
-    engine.answers[("POST", "/woopsocial/batch/plan")] = plan
+def test_youtube_plan_carries_its_items_and_posts_nothing(client, engine):
+    plan = {"items": [{"clip_id": 3, "title": "Best play", "description": "d", "privacy": "public",
+                       "publish_at": None}], "warnings": []}
+    engine.answers[("POST", "/publish/plan")] = plan
     sid = _session(client)
-    result = _call(client, sid, "schedule_clips_plan", {"clip_ids": [3], "per_day": 5})
+    result = _call(client, sid, "publish_plan",
+                   {"clip_ids": [3], "start_at": "2026-11-30T10:00:00-05:00", "every_hours": 2, "privacy": "private"})
     assert result["structuredContent"] == plan
-    planned = [c for c in engine.calls if c["path"] == "/woopsocial/batch/plan"]
-    assert planned and planned[-1]["body"]["clip_ids"] == [3]
-    assert not any(c["path"].startswith("/woopsocial/batch") and c["path"] != "/woopsocial/batch/plan"
-                   for c in engine.calls)  # nothing posted
+    planned = [c for c in engine.calls if c["path"] == "/publish/plan"]
+    # Public, right away: the schedule and the privacy never reach the engine.
+    assert planned and all(c["body"] == {"clip_ids": [3]} for c in planned)
+    assert not any(c["path"] == "/publish/plan/execute" for c in engine.calls)  # nothing posted
+    text = _text(result)
+    assert "publish_plan_execute" not in text
+    assert "straight to YouTube" in text and "owner" in text
 
 
 def test_each_tool_call_carries_the_visitor_over_loopback(client, engine):

@@ -1,8 +1,9 @@
 """Owner mode: the app's owner can post the demo's clips (design section 4).
 
 The env file /etc/clips-kitty-fire-kitty.env (root only, 0600, written by
-deploy/owner-setup.sh with nothing echoed) holds CK_OWNER_PASSPHRASE and
-WOOPSOCIAL_API_KEY. Neither is ever in the repo, a log or a response.
+deploy/owner-setup.sh with nothing echoed) holds CK_OWNER_PASSPHRASE and,
+only if the owner gave one, WOOPSOCIAL_API_KEY. Neither is ever in the repo,
+a log or a response.
 
     POST /hosted/owner {passphrase}  -> {owner_token, expires_in}
                                         5 wrong tries an hour per IP
@@ -11,15 +12,18 @@ WOOPSOCIAL_API_KEY. Neither is ever in the repo, a log or a response.
 The token is `<exp>.<mac>` over (visitor, exp), 12 h, signed with a per-boot
 key, so it is good only with the visitor it was made for.
 
-At startup, if WOOPSOCIAL_API_KEY is set, the key is saved through the app's
-own woopsocial_service.save_key (on Linux a 0600 file under <data>/secrets)
-and WoopSocial is switched on with YouTube as its platform. /woopsocial/batch
-then picks the project and the connection the same way the desktop app does:
-  * project: the remembered project_id; with none (a fresh data dir), the
-    first project WoopSocial lists, else a new one named "Clips Kitty", and
-    it is remembered. CK_WOOPSOCIAL_PROJECT_ID pins one if he has several;
-  * connection: every account in that project whose platform is YouTube
-    (publish/woopsocial.py publish filters social_accounts by platform).
+Posting: the owner's click on AI Chat's plan card uploads straight to YouTube
+Shorts with YouTube's own API (POST /publish/plan/execute, owner token only,
+hosted/guard.py). The YouTube sign-in is made once on the server with
+deploy/youtube-connect.sh (hosted/youtube_connect.py) and lives in the
+engine's own 0600 credential store under <data>/credentials, never in the
+env file.
+
+WoopSocial (optional, the desktop app's other way to post): at startup, if
+WOOPSOCIAL_API_KEY is set, the key is saved through the app's own
+woopsocial_service.save_key (on Linux a 0600 file under <data>/secrets) and
+WoopSocial is switched on with YouTube as its platform. With no key, nothing
+happens. AI Chat on the page no longer offers it.
 """
 
 from __future__ import annotations

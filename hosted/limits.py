@@ -6,6 +6,7 @@ count (CK_LIMIT_RUN_IP=8), and the plain settings below for the rest.
 
     allow(kind, key) -> bool   True and counted, or False when over the limit
     peek(kind, key)  -> bool   would allow() say yes (counts nothing)
+    room(kind, key)  -> int    how many more allow() would say yes to
     hit(kind, key)             count one without asking (wrong passphrases)
     render_slot()              one animation render at a time, server-wide
 """
@@ -31,6 +32,8 @@ DEFAULTS: dict[str, tuple[int, int]] = {
     "run_visitor": (3, DAY),      # runs per visitor
     "run_ip": (8, DAY),           # runs per IP
     "owner_try_ip": (5, HOUR),    # wrong owner passphrases per IP
+    "publish_plan": (30, HOUR),   # YouTube plan previews per visitor (page calls)
+    "owner_upload": (10, HOUR),   # the owner's YouTube uploads (100 a day is Google's)
 }
 
 
@@ -79,6 +82,12 @@ def peek(kind: str, key: str) -> bool:
     with _lock:
         count, _ = limit(kind)
         return len(_window(kind, key, time.time())) < count
+
+
+def room(kind: str, key: str) -> int:
+    with _lock:
+        count, _ = limit(kind)
+        return max(0, count - len(_window(kind, key, time.time())))
 
 
 def hit(kind: str, key: str) -> None:

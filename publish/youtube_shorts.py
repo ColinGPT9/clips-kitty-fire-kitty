@@ -17,12 +17,12 @@ on 4 December 2025, when the cost fell to ~100 units, and stopped being the
 right model entirely six months later.) Since every user brings their own Cloud
 project, nobody shares a bucket with anyone else.
 
-The one thing no code here can fix: **until an API project passes YouTube's
-free compliance audit, YouTube locks every video uploaded through it to
-private**, whatever privacy was requested. That lock cannot be appealed and
-cannot be undone in Studio — the video has to be uploaded again from an audited
-project. So `publish()` reads the privacy back and reports what actually
-happened rather than what was asked for.
+Privacy: since YouTube's 2 November 2026 change, videos uploaded through
+`videos.insert` from an unverified API project are no longer locked to private
+(that reversed the 28 July 2020 rule), and a video with no privacy set defaults
+to public. A channel's own settings can still make an upload private, so
+`publish()` always sends the privacy explicitly, reads back the privacy YouTube
+actually applied and reports that rather than what was asked for.
 """
 
 import time
@@ -57,6 +57,25 @@ AUTH_SCOPES = [*UPLOAD_SCOPES, ANALYTICS_SCOPE]
 # trade worth making.
 CONNECT_SCOPES = [SCOPE_UPLOAD, SCOPE_READONLY]
 PLAYLIST_SCOPES = [SCOPE_UPLOAD, SCOPE_READONLY, SCOPE_FULL]
+
+# Shown when a stored sign-in can no longer be refreshed. The web version
+# (hosted/youtube.py) replaces it with its own words at startup.
+EXPIRED_MESSAGE = (
+    "Your YouTube sign-in has expired. Reconnect it in Settings. "
+    "(If this keeps happening every week, your Google Cloud consent "
+    "screen is still set to Testing: set it to In production.)"
+)
+
+
+def covers(granted, wanted) -> bool:
+    """True when the granted scopes include every wanted one. The full
+    youtube scope includes youtube.upload and youtube.readonly (Google's
+    scope list), and it is the only upload-capable scope Google's device
+    flow allows, so a token holding it covers both."""
+    have = set(granted or [])
+    if SCOPE_FULL in have:
+        have |= {SCOPE_UPLOAD, SCOPE_READONLY}
+    return set(wanted or []).issubset(have)
 
 # Multiple of 256 KB, as the resumable protocol requires. The old code passed
 # chunksize=-1, which uploads the whole file in one request and makes progress
@@ -192,7 +211,7 @@ class YouTubeShortsPublisher(Publisher):
 
         if creds is None:
             raise NotConnected("No YouTube account is connected yet.")
-        if not creds.has_scopes(scopes):
+        if not covers(creds.scopes, scopes):
             raise AuthRequired(
                 "This needs a permission you have not granted yet. "
                 "Reconnect your YouTube account in Settings."
@@ -201,11 +220,7 @@ class YouTubeShortsPublisher(Publisher):
             try:
                 creds.refresh(Request())
             except Exception as e:
-                raise AuthRequired(
-                    "Your YouTube sign-in has expired. Reconnect it in Settings. "
-                    "(If this keeps happening every week, your Google Cloud consent "
-                    "screen is still set to Testing — set it to In production.)",
-                    detail=str(e)[:200],
+                raise AuthRequired(EXPIRED_MESSAGE, detail=str(e)[:200],
                 ) from e
             self._save_token(creds)
         if not creds.valid:
@@ -337,7 +352,7 @@ class YouTubeShortsPublisher(Publisher):
 
         Used a minute after upload to catch three things the insert response
         cannot tell us: processing failure, rejection (duplicate, copyright),
-        and confirmation of the unaudited-project privacy lock.
+        and confirmation of the privacy YouTube actually applied.
         """
         try:
             response = (
@@ -407,9 +422,8 @@ class YouTubeShortsPublisher(Publisher):
         if result.locked_private:
             result.warnings.append(
                 "YouTube set this video to private even though you asked for "
-                f"{request.privacy}. That happens when the Google Cloud project has not "
-                "passed YouTube's free API audit. It cannot be changed in Studio — the "
-                "video has to be uploaded again from an audited project."
+                f"{request.privacy}. The channel's own upload settings can do that; "
+                "check them in YouTube Studio."
             )
 
         # Neither of these should fail the publish. The video is already up;

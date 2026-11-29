@@ -10,8 +10,9 @@
 #   <app-id>          the Firebase web App ID, e.g. 1:123456789012:web:abc123
 #
 # Running it again updates the server in place: it pulls the repo first.
-# It never prints a secret. The passphrase and the WoopSocial key are added
-# afterwards by deploy/owner-setup.sh, which asks for them without echoing.
+# It never prints a secret. The passphrase is added afterwards by
+# deploy/owner-setup.sh, and the YouTube sign-in by deploy/youtube-connect.sh,
+# which ask for them without echoing.
 set -euo pipefail
 
 say() { printf '\n== %s\n' "$*"; }
@@ -252,6 +253,7 @@ Clips Kitty Fire Kitty's engine is set up.
 
 Next, in this same window:
   sudo bash deploy/owner-setup.sh
+  sudo bash deploy/youtube-connect.sh
 
 For the agent: the engine host for firebase.json is $DOMAIN.
 DONE

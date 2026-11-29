@@ -685,6 +685,7 @@ def test_every_offered_mcp_tool_gets_past_the_guard(hosted, monkeypatch):
         "set_clip_text": {"clip_id": clip, "title": "new title"},
         "schedule_clips_plan": {"video_id": "local_aaaaaaaaaaaa"},
         "woopsocial_status": {},
+        "youtube_status": {}, "publish_plan": {"clip_ids": [clip]},
     }
     with context.use(A):
         for tool in mcp.TOOLS:

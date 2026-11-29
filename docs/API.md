@@ -908,10 +908,10 @@ curl http://127.0.0.1:8765/clips/812/publish
 ```
 
 **Compare `privacy` against `actual_privacy`.** When they differ and `state` is
-`locked_private`, YouTube overrode the request, which is what happens to every
-upload from a Google Cloud project that has not passed YouTube's compliance
-audit. It is permanent and cannot be undone in Studio. Surface it; do not report
-success.
+`locked_private`, YouTube applied a different privacy than the one asked for.
+Since YouTube's 2 November 2026 change, uploads from an unverified Google Cloud
+project are no longer locked to private, so this now comes from the channel's
+own upload settings. Surface it; do not report it as a public post.
 
 `state` is one of `uploaded`, `locked_private`, `rejected`, `failed`.
 
@@ -1701,7 +1701,7 @@ types:
   `metadata`, then one of `done` / `failed` / `cancelled`. The terminal one
   also sets `terminal` to the same value, and `done` carries `youtube_id`,
   `url`, and any `warnings`. A later `checked` event may arrive about a minute
-  after `done` if YouTube rejected the video or locked it to private.
+  after `done` if YouTube rejected the video or made it private.
   **It is deliberately not a `job` event**: publish jobs live in their own
   table and have nothing to do with the video pipeline's progress, so a client
   tracking pipeline state should ignore `publish` entirely.

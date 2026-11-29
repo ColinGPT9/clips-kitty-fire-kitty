@@ -17,13 +17,28 @@ ownership; this layer lets them through with a visitor):
     GET  /jobs/{id}, POST /jobs/{id}/retry, DELETE /jobs/{id}, POST /cancel   own
     GET  /videos/{id}/clips (also public), DELETE /videos/{id}   own
     PATCH|DELETE /clips/{id}                           own
-    GET  /clips/{id}/captions|words|posts|publish      own or public
+    GET  /clips/{id}/captions|words|posts              own or public
+    GET  /clips/{id}/publish                           own or public; + last_job; the
+                                                       channel and the request owner only
     GET  /media/{id}, /media/preview/{id}              media token, own or public;
                                                        &download=1 adds Content-Disposition
     GET  /woopsocial/status, POST /woopsocial/batch/plan  anyone, own (or public) clips
     POST /woopsocial/batch                             owner token only, else 403
+    GET  /youtube/status                               anyone; + ready, message; the
+                                                       channel and settings owner only
+    POST /publish/plan                                 anyone (30 an hour), own (or public)
+                                                       clips, public now, nothing created
+    POST /publish/plan/execute                         owner token only, else 403; own (or
+                                                       public) clips, public now, 10 an hour
+    GET  /youtube/uploads                              owner token only, else 403
     /ws                                                closed
     everything else                                    404
+
+Posting goes straight to YouTube Shorts with YouTube's own API (the YouTube
+Data API v3, hosted/youtube.py): only the owner's click on the plan card
+uploads. /youtube/connect, /youtube/credentials, /youtube/settings and
+/youtube/disconnect are not on the list: the owner signs in on the server
+with deploy/youtube-connect.sh.
 
 The HyperFrames animation routes (/animations/*, /clips/{id}/animations and
 the re-render that adds or removes one, /clips/{id}/render) are not on the
@@ -311,7 +326,7 @@ def _own_clip_rule(ctx, m, plan):
     _own_clip(ctx, int(m.group(1)))
 
 
-@rule("GET", r"/clips/(\d+)/(?:captions|words|posts|publish)")
+@rule("GET", r"/clips/(\d+)/(?:captions|words|posts)")
 def _see_clip_rule(ctx, m, plan):
     _see_clip(ctx, int(m.group(1)))
 
@@ -357,6 +372,145 @@ def _batch(ctx, m, plan):
         _clips_visible(ctx, body)
         return {**body, "platforms": ["youtube"], "discord_destination_id": None}
     plan.body = check
+
+
+# ---- straight to YouTube Shorts (hosted/youtube.py) -----------------------------
+
+# What a visitor never sees of a clip's upload: which channel, and the raw
+# request the job was made from.
+UPLOAD_PRIVATE = ("channel_id", "channel_title")
+PUBLISH_JOB_PRIVATE = ("request",)
+PLAN_MAX = 50
+
+
+def _youtube_ready(ctx) -> dict:
+    from hosted import youtube
+
+    def run(d):
+        status = youtube.current_status(d)
+        return status, youtube.readiness(d, status)
+    status, (ready, message) = _with_db(run)
+    if not ready:
+        from hosted.youtube import QUOTA_GONE
+        raise Deny(429 if message == QUOTA_GONE else 409, message)
+    return status
+
+
+def _clip_ids(raw, cap: int) -> list[int]:
+    if not isinstance(raw, list) or not raw:
+        raise Deny(400, "No clips were chosen.")
+    out: list[int] = []
+    for value in raw:
+        try:
+            cid = int(value)
+        except (TypeError, ValueError):
+            raise Deny(404, NOT_HERE) from None
+        if cid not in out:
+            out.append(cid)
+    if len(out) > cap:
+        raise Deny(400, f"Choose at most {cap} clips at a time.")
+    return out
+
+
+@rule("GET", "/youtube/status")
+def _yt_status(ctx, m, plan):
+    from hosted import youtube
+
+    def view(status, data):
+        if status == 200 and isinstance(data, dict):
+            return _with_db(lambda d: youtube.status_view(d, data, owner=ctx["owner"]))
+        return data
+    plan.response = view
+
+
+@rule("POST", "/publish/plan")
+def _yt_plan(ctx, m, plan):
+    # A preview: it creates nothing, but each one reads the database.
+    if not ctx["internal"] and not ctx["owner"] and not limits.allow("publish_plan", ctx["visitor"] or ""):
+        raise Deny(429, "That is a lot of plans in an hour. Try again in a little while.")
+
+    def check(body: dict) -> dict:
+        ids = _clip_ids(body.get("clip_ids"), PLAN_MAX)
+        for cid in ids:
+            _see_clip(ctx, cid)
+        try:
+            _youtube_ready(ctx)
+        except Deny as e:
+            # A used-up quota still plans: the route itself says so in a warning.
+            if e.status != 429:
+                raise
+        return {"clip_ids": ids, "privacy": "public"}
+    plan.body = check
+
+
+@rule("POST", "/publish/plan/execute")
+def _yt_execute(ctx, m, plan):
+    from hosted import youtube
+
+    if not ctx["owner"]:
+        raise Deny(403, OWNER_ONLY)
+
+    def check(body: dict) -> dict:
+        items = body.get("items")
+        if not isinstance(items, list) or not items:
+            raise Deny(400, "The plan is empty.")
+        titles: dict[int, str] = {}
+        raw_ids = []
+        for item in items:
+            if not isinstance(item, dict):
+                raise Deny(400, "That request could not be read.")
+            raw_ids.append(item.get("clip_id"))
+            try:
+                cid = int(item.get("clip_id"))
+            except (TypeError, ValueError):
+                raise Deny(404, NOT_HERE) from None
+            title = item.get("title")
+            if isinstance(title, str) and title.strip():
+                titles[cid] = title.strip()[:100]
+        ids = _clip_ids(raw_ids, youtube.MAX_ITEMS)
+        for cid in ids:
+            _see_clip(ctx, cid)
+        _youtube_ready(ctx)
+        if limits.room("owner_upload", "owner") < len(ids):
+            raise Deny(429, youtube.TOO_MANY_UPLOADS)
+        # Public, now: no schedule, nothing else the page sent.
+        return {"items": [{"clip_id": cid, "title": titles.get(cid), "privacy": "public",
+                           "publish_at": None} for cid in ids]}
+    plan.body = check
+
+    def count(status, data):
+        if status == 200 and isinstance(data, dict):
+            for _ in data.get("started") or []:
+                limits.hit("owner_upload", "owner")
+        return data
+    plan.response = count
+
+
+@rule("GET", "/youtube/uploads")
+def _yt_uploads(ctx, m, plan):
+    if not ctx["owner"]:
+        raise Deny(403, OWNER_ONLY)
+
+
+@rule("GET", r"/clips/(\d+)/publish")
+def _yt_clip_publish(ctx, m, plan):
+    from hosted import youtube
+
+    clip_id = int(m.group(1))
+    _see_clip(ctx, clip_id)
+
+    def view(status, data):
+        if status != 200 or not isinstance(data, dict):
+            return data
+        out = dict(data)
+        out["last_job"] = _with_db(lambda d: youtube.last_job(d, clip_id))
+        if not ctx["owner"]:
+            if isinstance(out.get("upload"), dict):
+                out["upload"] = {k: v for k, v in out["upload"].items() if k not in UPLOAD_PRIVATE}
+            if isinstance(out.get("job"), dict):
+                out["job"] = {k: v for k, v in out["job"].items() if k not in PUBLISH_JOB_PRIVATE}
+        return out
+    plan.response = view
 
 
 def decide(scope) -> Plan:

@@ -1,6 +1,6 @@
 # Clips Kitty Fire Kitty: the hosted Clips Kitty engine. deploy/setup-lightsail.sh writes
 # this to /etc/systemd/system/clips-kitty-fire-kitty.service with the @...@ values filled
-# in. Only non-secret settings are here. The passphrase and the WoopSocial key
+# in. Only non-secret settings are here. The passphrase (and an optional WoopSocial key)
 # live in /etc/clips-kitty-fire-kitty.env (root only, 0600), written by
 # deploy/owner-setup.sh.
 [Unit]

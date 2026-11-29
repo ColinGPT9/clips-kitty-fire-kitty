@@ -13,8 +13,10 @@ install() does, in this order:
      runs first): guard, visitor, App Check, CORS, TrustedHost;
   4. unpauses the queue (a new data dir starts paused, and no visitor may
      resume it: /queue/pause and /queue/resume stay 404);
-  5. on startup: raises the threadpool to 80, saves the WoopSocial key and
-     its settings if the env file has one, and starts the 24 h clean-up.
+  5. on startup: raises the threadpool to 80, sets the web version's words
+     for posting straight to YouTube Shorts (hosted/youtube.py), saves the
+     WoopSocial key and its settings if the env file has one (optional; the
+     desktop app's other way to post), and starts the 24 h clean-up.
 """
 
 from __future__ import annotations
@@ -121,6 +123,9 @@ def install(app, *, config, db, worker, data_dir) -> None:
         import anyio.to_thread
 
         anyio.to_thread.current_default_thread_limiter().total_tokens = THREADPOOL_TOKENS
+        from hosted import youtube
+
+        youtube.setup()
         owner.setup_woopsocial(db, RUNTIME.data_dir)
         cleanup.start(app, db=db, data_dir=RUNTIME.data_dir)
 

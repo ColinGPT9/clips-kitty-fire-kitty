@@ -24,7 +24,7 @@ FIXTURES = HOSTED / "__tests__"
 # The tools the web demo offers (design section 3; hosted/mcp_http.py OFFERED_TOOLS).
 OFFERED = {
     "list_videos", "list_clips", "job_status", "queue_status", "queue_video", "clip_captions",
-    "set_clip_text", "clip_posts", "publish_status", "woopsocial_status", "schedule_clips_plan",
+    "set_clip_text", "clip_posts", "publish_status", "youtube_status", "publish_plan",
 }
 
 

@@ -4,9 +4,9 @@ Clips Kitty Fire Kitty is the web version of Clips Kitty, built for #BuildHybrid
 
 These steps were written for the owner, who built and deployed Clips Kitty Fire Kitty with AI coding agents: where a step says "the agent", it means the coding agent that ran the builds and the deploy. If you host your own copy, run those parts yourself; every command is on this page.
 
-About 50 minutes in all. Nothing here is secret except the owner passphrase and the WoopSocial API key in step 7, and those are only ever typed on the server.
+About 70 minutes in all. Nothing here is secret except the owner passphrase in step 7 and the YouTube client secret in step 7b, and those are only ever typed on the server.
 
-Posting uses [WoopSocial](https://woopsocial.com/?via=clipskitty). Affiliate link: Clips Kitty may earn a commission if you sign up through it, at no extra cost to you.
+Posting goes straight to YouTube Shorts through YouTube's own API (Google's YouTube Data API v3). Only the owner's click on AI Chat's plan card posts.
 
 Keep a note open and write down, as you go:
 - the **project ID** (it may be `clips-kitty-fire-kitty`, or something like `clips-kitty-fire-kitty-1a2b3` if that is taken);
@@ -88,13 +88,30 @@ Only after the push in step 9.
 3. Press Enter and wait until it says it is finished (a few minutes; it downloads no AI models). Keep this tab open the whole time. If it stops or disconnects, open **Connect using SSH** again and paste the same line: it picks up safely where it can.
 4. Running it again later updates the server in place.
 
-### 7. Give the server your posting details (2 minutes)
+### 7. Give the server your owner passphrase (2 minutes)
 Right after step 6, in the same window.
 1. Type: `sudo bash deploy/owner-setup.sh`
 2. It asks for a **passphrase**: make one up. It unlocks posting on the web page, for you only. It asks twice, to be sure.
-3. Then it asks for your **WoopSocial API key**.
+3. Then it asks for an optional key for the desktop app's other way to post. Press **Enter** to skip it.
 4. Nothing shows on screen while you type. That is normal.
-5. Never paste the passphrase or the key to the agent.
+5. Never paste the passphrase to the agent.
+
+### 7b. Connect YouTube (about 15 minutes)
+After step 7. This lets your click post straight to YouTube Shorts with YouTube's own API.
+
+In the Google Cloud console (console.cloud.google.com), project `clips-kitty-fire-kitty`:
+1. **APIs & Services** > **Library** > search **YouTube Data API v3** > **Enable**.
+2. **Google Auth Platform** > **Branding**: app name `Clips Kitty Fire Kitty`, and a support email that is a public or noreply address, never your personal one. **Save**.
+3. **Google Auth Platform** > **Audience**: User type **External**, Publishing status **Testing**. Under **Test users**, **Add users** > your own Google account (the one that owns the channel) > **Save**.
+4. **Google Auth Platform** > **Data Access** > **Add or remove scopes** > tick `https://www.googleapis.com/auth/youtube` (Manage your YouTube account) > **Update** > **Save**. It is the only YouTube scope Google's device sign-in allows that can upload.
+5. **Google Auth Platform** > **Clients** > **Create client** > Application type **TVs and Limited Input devices** > name `Clips Kitty Fire Kitty server` > **Create**. Keep the window with the **client ID** and **client secret** open.
+
+Then in the SSH window:
+6. Type: `sudo bash deploy/youtube-connect.sh`
+7. Paste the **client ID**, press Enter, then the **client secret**, press Enter. Nothing shows while you type.
+8. It shows an address (`https://www.google.com/device`) and a code. On your PC, open the address, type the code, pick your channel, click past "Google hasn't verified this app" (**Continue**: it is your own app), and press **Allow**.
+9. It says **Connected to the YouTube channel "..."**. The sign-in is saved on the server for the engine only (a 0600 file), never in the repo.
+10. In Testing mode Google ends the sign-in after **7 days**. The page then says "Sign in again"; run step 6 again. Never paste the client secret to the agent.
 
 ### 4b. Let the agents' test browser in, then lock it down (3 minutes)
 When a builder asks for it.
@@ -130,9 +147,9 @@ The page is then at `https://<project-id>.web.app`. `firebase.json` holds the pa
 ## After judging (Dec 16 or later)
 Only you click these. About 10 minutes.
 
-1. **The server.** lightsail.aws.amazon.com > the `clips-kitty-fire-kitty` instance > the three dots > **Delete** > confirm. Then **Networking** > the static IP > **Delete** (a static IP that is not attached to a server is billed). Keep no snapshots. The passphrase was only on that server, so it goes with it. The WoopSocial key is revoked in item 5.
+1. **The server.** lightsail.aws.amazon.com > the `clips-kitty-fire-kitty` instance > the three dots > **Delete** > confirm. Then **Networking** > the static IP > **Delete** (a static IP that is not attached to a server is billed). Keep no snapshots. The passphrase and the YouTube sign-in were only on that server, so they go with it. The sign-in is revoked in item 5.
 2. **The page.** Tell the agent "put up the ended page". It copies `deploy/ended.html.template` (with the links filled in) in place of the app and runs the same deploy command. The page keeps the name Clips Kitty Fire Kitty, its description, its sharing image and the Clips Kitty link, so search engines and AI assistants keep tying it to Clips Kitty. It says the demo has ended and links to the free Clips Kitty desktop app and to the code. The Firebase project can stay on the free Spark plan at no cost.
 3. **The repo** stays public with its `buildhybridai-2026` tag. You decide later whether to archive it (Settings > Archive this repository).
 4. **The App Check debug token.** Firebase console > **App Check** > **Apps** > the three dots next to your `web` app > **Manage debug tokens** > delete every token. A debug token lets whoever holds it past App Check for as long as it exists, and the project stays.
-5. **The WoopSocial key.** With the server gone, revoke the API key you typed in step 7 in WoopSocial, and make a new one if you need one.
+5. **The YouTube sign-in.** myaccount.google.com/permissions > **Clips Kitty Fire Kitty** > **Delete all connections**. Then in the Google Cloud console > **Google Auth Platform** > **Clients**, delete the `Clips Kitty Fire Kitty server` client.
 6. **Optional clean-up:** in the Google Cloud console you can delete the reCAPTCHA key. Keep the Firebase project: deleting it takes the Clips Kitty Fire Kitty page down, and with it the link to Clips Kitty.

@@ -193,7 +193,7 @@ def test_runbook_switches_actions_off_before_the_push():
 def test_teardown_removes_the_debug_token_and_the_key():
     after = RUNBOOK.split("## After judging", 1)[1]
     assert "Manage debug tokens" in after and "delete every token" in after
-    assert "revoke the API key" in after
+    assert "Delete all connections" in after  # the YouTube sign-in
 
 
 # ---- no AI model on the server ------------------------------------------------

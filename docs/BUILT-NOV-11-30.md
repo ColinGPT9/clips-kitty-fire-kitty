@@ -78,7 +78,8 @@ Everything below is new in this repo and sits behind the hosted switch (`CLIPS_K
 - **App Check on every engine request** (`hosted/appcheck.py`), checked with Google's public keys, and signed per-visitor media links.
 - **Speech to text with Gemini** (`transcription/browser.py`, `hosted/bridge.py`, `ui/src/renderer/src/hosted/hybrid.ts`): the video's sound goes to the page in parts, and cloud Gemini turns it into text through Firebase AI Logic. The server runs no AI model: in hosted mode every local model loader refuses to run (`core/local_models.py`).
 - **The gaming layout picker on the web page** (`ui/src/renderer/src/hosted/LayoutStep.tsx`, `ui/src/renderer/src/components/GamingLayoutEditor.tsx`, `gaming/run.py`, `hosted/inputs.py`): the visitor places the facecam and game boxes on frames of their own video, and the render stacks them.
-- **Visitor isolation, uploads, limits, 24-hour clean-up, owner-only posting** (`hosted/`).
+- **Visitor isolation, uploads, limits, 24-hour clean-up** (`hosted/`).
+- **Posting straight to YouTube Shorts with YouTube's own API, on the owner's click** (`hosted/youtube.py`, `hosted/youtube_connect.py`, `deploy/youtube-connect.sh`, `hosted/guard.py`, `hosted/mcp_http.py`): AI Chat plans the post with the MCP tool `publish_plan`, and only the owner's click on the plan card uploads it with Google's YouTube Data API v3. The owner signs in once on the server with Google's device sign-in.
 - **The web page** (`ui/vite.hosted.config.mts`, `ui/src/renderer/hosted.html`, `ui/src/renderer/src/hosted/`), with the Clips Kitty Fire Kitty name, theme and mascot.
 - **Hosting** (`firebase.json`, `deploy/`): Firebase Hosting for the page; the Lightsail setup script, Caddy for HTTPS, and the systemd unit with the engine's own system user.
 - **Docs**: this page, [docs/HYBRID.md](HYBRID.md), [docs/HOSTED-SETUP.md](HOSTED-SETUP.md).

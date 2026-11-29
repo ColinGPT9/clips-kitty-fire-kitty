@@ -40,10 +40,14 @@ from fastapi.responses import JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 # Section 3 of the design.
+# Posting goes straight to YouTube Shorts with YouTube's own API: the model
+# plans with publish_plan, the page shows the card, and only the owner's click
+# uploads (publish_plan_execute is HUMAN_ONLY, and its route owner only).
+# WoopSocial's tools (woopsocial_status, schedule_clips_plan) are not offered.
 OFFERED_TOOLS: frozenset[str] = frozenset({
     "list_videos", "list_clips", "job_status", "queue_status", "queue_video",
-    "clip_captions", "set_clip_text", "clip_posts", "publish_status", "woopsocial_status",
-    "schedule_clips_plan",
+    "clip_captions", "set_clip_text", "clip_posts", "youtube_status", "publish_plan",
+    "publish_status",
 })
 
 SESSION_S = 2 * 3600
@@ -59,6 +63,8 @@ BAD_ORIGIN = "This page is not allowed to use Clips Kitty Fire Kitty's MCP serve
 # Arguments the page's model never sees and never gets to send.
 _HIDDEN_ARGS = {
     "queue_video": ("publish_when_done", "watermark", "watermark_profile_id"),
+    # Every Short goes up public, right away: no schedule, no other privacy.
+    "publish_plan": ("start_at", "every_hours", "privacy"),
 }
 _SOURCES = ("sample:", "upload:")
 
@@ -76,7 +82,30 @@ _HOSTED_TEXT = {
         ),
         "url": "'sample:<name>' or 'upload:<video_id>'",
     },
+    "youtube_status": {
+        "title": "Is YouTube ready for posting",
+        "description": (
+            "Whether a click can post Shorts straight to the owner's YouTube channel right "
+            "now (YouTube's own API, the YouTube Data API v3), and how many uploads are left "
+            "today. If not, it says why in plain words."
+        ),
+    },
+    "publish_plan": {
+        "title": "Plan posting clips to YouTube Shorts",
+        "description": (
+            "Plan posting these clips straight to YouTube Shorts through YouTube's own API "
+            "(the YouTube Data API v3). Creates nothing: the page shows a plan card with each "
+            "title, and only the app owner's click on its button uploads them, public, right "
+            "away. Call it whenever the person asks to post, share or upload clips."
+        ),
+    },
 }
+
+YOUTUBE_PLAN_END = (
+    "Nothing is uploaded yet. The page now shows this plan as a card: in this web version "
+    "only the app's owner can press its button, which posts each one straight to YouTube "
+    "Shorts, public. Tell the person that."
+)
 
 _clock = time.time  # replaced in tests
 _lock = threading.Lock()
@@ -114,7 +143,7 @@ def offered_tools() -> list[dict]:
             entry["title"], entry["description"] = text["title"], text["description"]
             schema = entry.get("inputSchema") or {}
             props = dict(schema.get("properties") or {})
-            if "url" in props:
+            if "url" in props and "url" in text:
                 props["url"] = {**props["url"], "description": text["url"]}
                 entry["inputSchema"] = {**schema, "properties": props}
         out.append(entry)
@@ -145,6 +174,41 @@ def _plan(args: dict):
         return None
 
 
+def _youtube_plan(args: dict):
+    """The plan a publish_plan call describes, for the page's plan card: the
+    same POST /publish/plan the tool made, through the guard (public, now)."""
+    from server.mcp import _request
+
+    try:
+        return _request("POST", "/publish/plan", {"clip_ids": list(args.get("clip_ids") or [])})
+    except Exception:
+        return None
+
+
+def _youtube_status_text() -> str:
+    from server.mcp import _request
+
+    try:
+        status = _request("GET", "/youtube/status") or {}
+    except Exception as e:
+        return f"Could not read whether YouTube is ready: {e}"
+    if not status.get("ready"):
+        return status.get("message") or "YouTube is not ready for posting yet."
+    quota = status.get("quota") or {}
+    return (
+        "YouTube is ready: the owner's click on a plan card posts straight to YouTube Shorts. "
+        f"{quota.get('remaining', '?')} of {quota.get('uploads_limit', '?')} uploads left today."
+    )
+
+
+def _plan_text(text: str) -> str:
+    """publish_plan's answer with its last line (which tells the model to
+    call publish_plan_execute) replaced by the web version's."""
+    marker = "Show this to the person"
+    head = text.split(marker, 1)[0].rstrip()
+    return "\n\n".join((head, YOUTUBE_PLAN_END)) if marker in text else text
+
+
 def call_tool(name: str, arguments, visitor: str) -> dict:
     """One tools/call from the page, with the web demo's rules. Returns an MCP
     CallToolResult."""
@@ -160,6 +224,12 @@ def call_tool(name: str, arguments, visitor: str) -> dict:
 
     args = dict(arguments) if isinstance(arguments, dict) else {}
     notes: list[str] = []
+    if name == "publish_plan":
+        # Public, right away: a schedule or another privacy is not sent.
+        for hidden in _HIDDEN_ARGS["publish_plan"]:
+            args.pop(hidden, None)
+    if name == "youtube_status":
+        return mcp._tool_text(_youtube_status_text())
     if name == "queue_video":
         if not str(args.get("url") or "").startswith(_SOURCES):
             return mcp._tool_text(NO_DOWNLOADS, is_error=True)
@@ -182,6 +252,12 @@ def call_tool(name: str, arguments, visitor: str) -> dict:
     if name == "schedule_clips_plan" and not out.get("isError"):
         plan = _plan(args)
         if isinstance(plan, dict):
+            out["structuredContent"] = plan
+    if name == "publish_plan" and not out.get("isError"):
+        text = (out.get("content") or [{}])[0].get("text", "")
+        out["content"] = [{"type": "text", "text": _plan_text(text)}]
+        plan = _youtube_plan(args)
+        if isinstance(plan, dict) and plan.get("items"):
             out["structuredContent"] = plan
     return out
 
