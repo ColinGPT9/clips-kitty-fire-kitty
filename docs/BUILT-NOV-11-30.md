@@ -91,6 +91,7 @@ Posting straight to YouTube Shorts was built on Nov 29:
 | Nov 29 | dae11ebc | The plan card posts straight to YouTube Shorts on the web page |
 | Nov 29 | 3284ccbc | The engine side: the owner's device sign-in, the owner-only click, limits and plain words |
 | Nov 29 | 11a5c612 | Merge of the two |
+| Nov 29 | 71db9e04 | Fixes from the review: a network error is not an expired sign-in, visitors still see the plan card, the hourly cap counted up front, the private-lock wording updated |
 
 The commit list for this part is added at the submission tag (`buildhybridai-2026`):
 

@@ -897,5 +897,5 @@ def test_built_page_cites_the_existing_uploader_and_tonights_commits():
     one = text[text.index("## 1."):text.index("## 2.")]
     assert "YouTube Data API uploader" in one and "aad29ffd" in one and "June 11, 2026" in one
     assert "scheduling service" in one and "WoopSocial" not in text
-    for commit in ("dae11ebc", "3284ccbc", "11a5c612"):
+    for commit in ("dae11ebc", "3284ccbc", "11a5c612", "71db9e04"):
         assert commit in text, commit
