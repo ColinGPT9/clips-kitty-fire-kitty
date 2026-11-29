@@ -8,7 +8,7 @@
 
 Shorts from a long video in a browser tab, with no install, no account and no per-minute bill.
 
-**Try it in Chrome: <link to come>**
+**Try it in Chrome: [clips-kitty-fire-kitty.web.app](https://clips-kitty-fire-kitty.web.app)**
 
 </div>
 
