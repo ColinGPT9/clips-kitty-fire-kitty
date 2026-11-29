@@ -213,4 +213,22 @@ test('a speech part shows as a Cloud row with the speech reason', async () => {
   assert.ok(badge && JSON.stringify(badge.props).includes('Cloud'))
 })
 
+test('a busy line shows on the running row and is gone when it is done', async () => {
+  resetActivity()
+  const e = engine([Response.json(PROMPT)])
+  const seen: (string | undefined)[] = []
+  await pollOnce(
+    deps(e.fetch, async (_p, onStatus) => {
+      onStatus?.('Gemini is busy, trying again in 20 s')
+      seen.push(activityState()[0].note)
+      onStatus?.(null)
+      seen.push(activityState()[0].note)
+      return ANSWER
+    })
+  )
+  assert.deepEqual(seen, ['Gemini is busy, trying again in 20 s', undefined])
+  assert.equal(activityState()[0].state, 'done')
+  assert.equal(activityState()[0].note, undefined)
+})
+
 void run()

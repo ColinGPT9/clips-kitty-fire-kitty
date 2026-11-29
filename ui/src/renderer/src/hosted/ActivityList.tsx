@@ -83,6 +83,9 @@ export default function ActivityList(): JSX.Element {
                 {row.state !== 'running' && seconds(row.ms) && (
                   <span className="text-xs text-muted tabular-nums">{seconds(row.ms)}</span>
                 )}
+                {row.state === 'running' && row.note && (
+                  <span className="basis-full text-xs text-muted">{row.note}</span>
+                )}
                 {why && <span className="basis-full text-xs text-muted">{why}</span>}
               </li>
             )
