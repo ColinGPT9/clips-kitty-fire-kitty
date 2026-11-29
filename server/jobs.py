@@ -93,6 +93,8 @@ _STAGES = {
     "edit": (0.70, 0.08, "Suggesting edits"),
     "render": (0.78, 0.22, "Rendering clips"),
 }
+# The download stage's label in Clips Kitty Fire Kitty (uploads only).
+HOSTED_READING = "Reading your video"
 
 
 class Worker(threading.Thread):
@@ -408,6 +410,12 @@ class Worker(threading.Thread):
             label = {"ranking": f"Rating moments with {event['plugin']}",
                      "understand": f"Understanding moments with {event['plugin']}",
                      "edit": f"Suggesting edits with {event['plugin']}"}[event["stage"]]
+        if event.get("stage") == "download":
+            from core.local_models import is_hosted
+
+            if is_hosted():
+                # Clips Kitty Fire Kitty takes uploads only: nothing is downloaded.
+                label = HOSTED_READING
         with self._progress_lock:
             entry = self._progress.get(job_id)
             if entry is None:
