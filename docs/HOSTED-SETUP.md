@@ -2,6 +2,8 @@
 
 Clips Kitty Fire Kitty is the web version of Clips Kitty, built for #BuildHybridAI. The page lives on Firebase Hosting and the engine on an AWS Lightsail server. This page lists the steps only the owner can do (console clicks and two commands), in order, and then how to take it all down after judging.
 
+These steps were written for the owner, who built and deployed Clips Kitty Fire Kitty with AI coding agents: where a step says "the agent", it means the coding agent that ran the builds and the deploy. If you host your own copy, run those parts yourself; every command is on this page.
+
 About 50 minutes in all. Nothing here is secret except the owner passphrase and the WoopSocial API key in step 7, and those are only ever typed on the server.
 
 Posting uses [WoopSocial](https://woopsocial.com/?via=clipskitty). Affiliate link: Clips Kitty may earn a commission if you sign up through it, at no extra cost to you.
@@ -124,12 +126,6 @@ npx firebase-tools deploy --only hosting --project <project-id>
 ```
 
 The page is then at `https://<project-id>.web.app`. `firebase.json` holds the page's security header; its `<engine-host>` placeholder is replaced with the server's sslip.io name before the deploy.
-
-## Later (no rush)
-- **Sunday Nov 29, morning:** your click-through of the web link.
-- **Then:** a dry run **by uploading the MP4** and the recording. Leave some time between them (the server's CPU is burstable). You give the go for the one real post.
-- **Afternoon:** the demo video is made; you upload it to YouTube as **Public**.
-- **Evening:** you paste the Devpost text and submit. The deadline is Mon Nov 30, 2:00 PM PT (5:00 PM ET), so Monday is spare.
 
 ## After judging (Dec 16 or later)
 Only you click these. About 10 minutes.

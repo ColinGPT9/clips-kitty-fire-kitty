@@ -12,7 +12,7 @@ Shorts from a long video in a browser tab, with no install, no account and no pe
 
 </div>
 
-- **How it uses Firebase AI Logic.** Every AI step (speech to text, picking the best moments, ranking them, titles and hashtags, reading what you ask for, and AI Chat) is a Gemini prompt made from the page with the Firebase AI Logic hybrid SDK. Each prompt runs on your device with Gemini Nano in Chrome when it fits, and in cloud Gemini otherwise; each answer shows where it ran. Speech to text always runs in cloud Gemini, because Firebase AI Logic sends only text and pictures to Gemini Nano. AI Chat uses cloud Gemini function calling over Clips Kitty's own MCP server. App Check protects every request. The server runs no AI model: you place the facecam and game boxes in the layout picker, and the server cuts and renders with FFmpeg. It is made for gaming videos with a facecam, tuned for GTA 6. How it works: [docs/HYBRID.md](docs/HYBRID.md).
+- **How it uses Firebase AI Logic.** Every AI step (speech to text, picking the best moments, ranking them, titles and hashtags, reading what you ask for, and AI Chat) is a Gemini prompt made from the page with the Firebase AI Logic hybrid SDK. Each prompt runs on your device with Gemini Nano in Chrome when it fits, and in cloud Gemini otherwise; each answer shows where it ran. Speech to text always runs in cloud Gemini, because Firebase AI Logic sends only text and pictures to Gemini Nano. AI Chat uses cloud Gemini function calling over Clips Kitty's own MCP server. App Check protects every AI call and every engine request (clip playback uses a signed per-visitor link). The server runs no AI model: you place the facecam and game boxes in the layout picker, and the server cuts and renders with FFmpeg. It is made for gaming videos with a facecam, and comes with a GTA 6 sample. How it works: [docs/HYBRID.md](docs/HYBRID.md).
 - **Built on Clips Kitty.** Clips Kitty Fire Kitty is the web version of Clips Kitty, the free, open-source Windows app that turns long videos into Shorts (described below), built for #BuildHybridAI 2026. Get the free Clips Kitty desktop app: [colingpt9.github.io/clips-studio](https://colingpt9.github.io/clips-studio/) or the [Microsoft Store](https://apps.microsoft.com/detail/9NB6XT7DSQZZ). What is new since Nov 11: [docs/BUILT-NOV-11-30.md](docs/BUILT-NOV-11-30.md). Host your own: [docs/HOSTED-SETUP.md](docs/HOSTED-SETUP.md).
 - **Licence and source.** AGPL-3.0, like Clips Kitty ([LICENSE](LICENSE), [NOTICE](NOTICE)). The source is this repository, and the page links to the exact version it runs.
 
@@ -246,7 +246,7 @@ through Ollama.
   another colour, and one it gets wrong can be switched by hand.
 - **AI edit chat**: describe what's wrong in plain language and it re-edits.
 - **Ask Clips Kitty**: the chat panel at the right of the window, on every page, like a
-  chat extension in VS Code (minimize or close it; the sidebar button or Ctrl+Alt+I
+  chat extension in VS Code (close it with X; the sidebar button or Ctrl+Alt+I
   brings it back). Say what you want in a sentence, such as *"clip this stream, make sure you include when I died to the boss,
   with big yellow captions"*, and it queues the video, tells the clip picker what to look
   for and sets the options you named. **It needs a Gemma 4 model**: see

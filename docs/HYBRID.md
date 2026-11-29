@@ -70,7 +70,7 @@ The engine is the desktop app's Python engine with one switch, `CLIPS_KITTY_HOST
 - **Visitors see only their own work**, which is deleted after 24 hours. An allow-list of routes; anything else is "Not part of the web demo."
 - **Uploads only (up to 10 minutes), plus a ready-made sample.** Gaming videos only: every run uses the gaming layout.
 - **Limits:** one run at a time per visitor, a small queue, 30 AI Chat actions an hour (each tool AI Chat uses counts once, and one message often uses 2 to 4).
-- **Posting only after a click, and only for the owner.** A visitor's run can never post. The owner unlocks posting with a passphrase; the plan card's button then posts through WoopSocial.
+- **Posting only after a click, and only for the owner.** A visitor's run can never post. The owner unlocks posting with a passphrase; the plan card's button then posts through the owner's social media scheduling account.
 - **No HyperFrames animations on the web page.** The page offers no animation tools and the guard has no animation routes; the animations stay in the Clips Kitty desktop app. The server setup (`deploy/setup-lightsail.sh`) does not install HyperFrames or Node. The engine runs as its own system user, `ckengine`, which can read the code but not change it, and has no sudo rights.
 
 ## Every LLM call the pipeline makes
@@ -84,7 +84,7 @@ All of them go through the bridge, so all are Gemini through Firebase AI Logic. 
 | analysis/fusion.py:1078 | ranking fused clips | yes, on every run with two or more clips |
 | analysis/intent.py:366 | reading your focus words | yes, when you give a focus |
 | analysis/metadata.py:72, :127 | titles, descriptions and hashtags | yes |
-| video/hyperframes.py:527-528 | writing an animation (an HTML document) | no (animations are not offered on the web page) |
+| video/hyperframes.py:506-507 | writing an animation (an HTML document) | no (animations are not offered on the web page) |
 | analysis/clip_edit.py:55 | AI edit of one clip | no (route not offered) |
 | creator/extractor.py:77, :86 | creator learning | no (off in the hosted settings) |
 | multilingual/translate.py:63, multilingual/metadata.py:39 | translation | no (off) |
