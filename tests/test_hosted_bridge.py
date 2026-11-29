@@ -456,3 +456,49 @@ def test_a_written_animation_asks_for_room_so_it_goes_to_the_cloud(monkeypatch):
 def test_other_prompts_keep_their_own_answer_room(monkeypatch):
     got = _backend_asks(monkeypatch, "Picking clips")
     assert got["max_output_tokens"] is None
+
+
+# ---- audio prompts (Clips Kitty Fire Kitty's speech parts) ---------------------------
+
+
+def _prompt(**extra):
+    return bridge.Prompt(id="p_1", visitor=A, job_id=3, video_id="v", purpose="Picking clips", kind="json",
+                         prompt="hi", schema=None, max_output_tokens=None, **extra)
+
+
+def test_a_text_prompt_message_has_no_audio_key():
+    msg = _prompt().message()
+    assert "audio" not in msg
+    assert set(msg) == {"id", "job_id", "purpose", "kind", "prompt", "schema", "max_output_tokens", "deadline_s"}
+
+
+def test_an_audio_prompt_carries_its_audio():
+    audio = {"mime": "audio/mpeg", "data": "SUQz", "seconds": 64.0}
+    msg = _prompt(audio=audio).message()
+    assert msg["audio"] == audio
+
+
+def test_ask_hands_the_audio_to_the_page(monkeypatch):
+    seen = {}
+
+    def answer_it():
+        for _ in range(200):
+            with bridge._lock:
+                waiting = list(bridge._prompts.values())
+            if waiting:
+                p = waiting[0]
+                seen["message"] = p.message()
+                p.answer = {"text": "{}", "source": "in_cloud"}
+                p.done.set()
+                return
+            time.sleep(0.01)
+
+    bridge._seen(A, "page1", time.monotonic())
+    t = threading.Thread(target=answer_it)
+    t.start()
+    audio = {"mime": "audio/mpeg", "data": "SUQz", "seconds": 1.0}
+    got = bridge.ask(A, job_id=None, video_id=None, purpose="Transcribing speech", kind="audio",
+                     prompt="p", schema={"type": "object"}, max_output_tokens=8192, audio=audio)
+    t.join()
+    assert got["source"] == "in_cloud"
+    assert seen["message"]["kind"] == "audio" and seen["message"]["audio"] == audio

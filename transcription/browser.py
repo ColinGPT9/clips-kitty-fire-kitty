@@ -1,0 +1,255 @@
+"""Transcription by Gemini in the visitor's page: Clips Kitty Fire Kitty only.
+
+The web demo runs no AI model on the server, so there is no Whisper there.
+Instead the video's sound is cut into parts of CHUNK_S seconds (with OVERLAP
+seconds of shared audio each side), and each part is handed to the visitor's
+open page over the prompt bridge (hosted/bridge.py, kind "audio"). The page
+sends it to cloud Gemini through Firebase AI Logic, which sends only text and
+pictures to Gemini Nano, so speech always goes to the cloud.
+
+Gemini answers with phrases and their times. The words inside a phrase are
+not timed by Gemini: each phrase's time is spread over its words by length
+(the rule captions already use for edited text), so the transcript says
+"words_timed": "spread". The result is written to the same cache file, in the
+same shape, as a local transcript.
+
+A part FFmpeg's silencedetect finds silent from start to end is not sent.
+That is no model: it is the same FFmpeg filter analysis/tighten.py uses.
+"""
+
+import base64
+import json
+import re
+import subprocess
+import tempfile
+from pathlib import Path
+
+from core import cancel, progress
+from core.binaries import ffmpeg
+from core.models import Segment
+from llm.providers.base import LLMError
+from transcription import cloud
+
+NOT_HOSTED = "The browser transcription backend is only for Clips Kitty Fire Kitty."
+PURPOSE = "Transcribing speech"
+CHUNK_S = 60.0          # seconds of video per part (can drop to 30 if the times prove poor)
+OVERLAP = 2.0           # seconds of audio shared with each neighbouring part
+SILENCE_DB = "-50dB"    # a part quieter than this from start to end is silent
+# Thinking tokens count against this on a thinking model, so leave room for
+# them on top of a minute of phrases.
+MAX_OUTPUT_TOKENS = 8192
+
+PROMPT = (
+    "Transcribe exactly what the people in this audio say, in the language they speak.\n"
+    "It is a {seconds:.0f}-second part of a gaming video: ignore game sounds, music and\n"
+    "in-game voices unless a person is clearly talking. Do not translate, summarise or\n"
+    "invent. If nobody speaks, return no segments.\n"
+    "Split the speech into short phrases of 2 to 6 seconds, at natural pauses, and end\n"
+    "each sentence with . ! or ?. For each phrase give start and end in seconds from the\n"
+    "start of this audio (decimals, e.g. 12.4). Keep filler words like \"um\" and \"uh\".\n"
+    "Also give the main language as a two-letter code."
+)
+
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "language": {"type": "string"},
+        "segments": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "start": {"type": "number"},
+                    "end": {"type": "number"},
+                    "text": {"type": "string"},
+                },
+                "required": ["start", "end", "text"],
+            },
+        },
+    },
+    "required": ["language", "segments"],
+}
+
+
+class _BadAnswer(Exception):
+    """Gemini's answer is not the JSON the schema asks for."""
+
+
+def failed(part: int) -> str:
+    return f"Gemini couldn't transcribe part {part} of the video. Press Retry."
+
+
+def prompt_for(seconds: float, language: str | None) -> str:
+    text = PROMPT.format(seconds=seconds)
+    if language:
+        text += f"\nThe language is {language}."
+    return text
+
+
+def transcribe(video_path: Path, video_id: str, transcript_dir: Path, online: dict,
+               language: str | None = None) -> list[Segment]:
+    from core.local_models import is_hosted
+
+    if not is_hosted():
+        raise RuntimeError(NOT_HOSTED)
+    from hosted import bridge, context
+    from llm.browser_bridge import NO_PAGE, _job_of_this_thread
+
+    visitor = context.current()
+    if not visitor:
+        raise LLMError("not_configured", NO_PAGE)
+    job_id, active_video = _job_of_this_thread(visitor)
+
+    duration = cloud._duration(video_path)
+    n = max(1, int(-(-duration // CHUNK_S)))
+    starts = [i * CHUNK_S for i in range(n)]
+    print(f"  Transcribing with Gemini in your browser, {n} part(s)...")
+
+    segments: list[Segment] = []
+    detected = ""
+    model = ""
+    silent = 0
+    with tempfile.TemporaryDirectory(prefix="ck-browser-stt-") as tmp:
+        for i, start in enumerate(starts):
+            cancel.check_active()
+            clip_from = max(0.0, start - OVERLAP)
+            seconds = max(0.1, min(duration, start + CHUNK_S + OVERLAP) - clip_from)
+            audio = cloud._extract(video_path, Path(tmp) / f"part{i}.mp3", clip_from, seconds)
+            if _silent(audio, seconds):
+                silent += 1
+                print(f"      Part {i + 1} of {n} ({seconds:.0f} s): silent, not sent")
+            else:
+                print(f"      Part {i + 1} of {n} ({seconds:.0f} s) to Gemini")
+                payload = {"mime": "audio/mpeg", "data": base64.b64encode(audio.read_bytes()).decode("ascii"),
+                           "seconds": round(seconds, 2)}
+                answer, parsed = _ask_part(bridge, visitor, job_id, active_video or video_id, i + 1,
+                                           prompt_for(seconds, language), payload)
+                model = model or str(answer.get("model") or "")
+                detected = detected or cloud.normalize_language(str(parsed.get("language") or ""))
+                own_end = start + CHUNK_S if i < n - 1 else float("inf")
+                for seg in _phrases(parsed.get("segments"), seconds):
+                    s, e = seg["start"] + clip_from, seg["end"] + clip_from
+                    if start <= s < own_end:   # the overlap is context; a phrase belongs where it starts
+                        segments.extend(_shape(s, e, seg["text"]))
+            progress.emit(stage="transcribe", fraction=(i + 1) / n)
+    if silent:
+        print(f"      Nobody speaks in {silent} part(s), not sent")
+
+    lang = (language or detected or "en").lower()
+    transcript_dir.mkdir(parents=True, exist_ok=True)
+    out = {"video_id": video_id, "language": lang, "source": f"browser/{model or 'gemini'}",
+           "words_timed": "spread", "segments": [vars(s) for s in segments]}
+    (transcript_dir / f"{video_id}.json").write_text(json.dumps(out), encoding="utf-8")
+    print(f"      {len(segments)} segments ({lang})")
+    return segments
+
+
+def _ask_part(bridge, visitor, job_id, video_id, part: int, prompt: str, audio: dict) -> tuple[dict, dict]:
+    """One part, retried once on a failed or misshapen answer. A page that has
+    gone (PAGE_GONE) and a cancel pass straight through."""
+    for attempt in (1, 2):
+        try:
+            answer = bridge.ask(visitor, job_id=job_id, video_id=video_id, purpose=PURPOSE, kind="audio",
+                                prompt=prompt, schema=SCHEMA, max_output_tokens=MAX_OUTPUT_TOKENS,
+                                audio=audio)
+            return answer, _parse(answer.get("text"))
+        except LLMError as e:
+            if getattr(e, "message", str(e)) == bridge.PAGE_GONE:
+                raise
+            why = e.kind if hasattr(e, "kind") else "error"
+        except _BadAnswer:
+            why = "not the JSON asked for"
+        print(f"      Part {part}: Gemini's answer failed ({why}), attempt {attempt} of 2")
+    raise RuntimeError(failed(part))
+
+
+def _parse(text) -> dict:
+    try:
+        data = json.loads(text or "")
+    except (TypeError, ValueError):
+        raise _BadAnswer() from None
+    if not isinstance(data, dict) or not isinstance(data.get("segments"), list):
+        raise _BadAnswer()
+    return data
+
+
+def _num(value) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _phrases(raw: list, length: float) -> list[dict]:
+    """Gemini's phrases for one part: empty or backwards ones dropped, times
+    clamped to the part, sorted, and a start that overlaps the previous end
+    pushed forward to it. Times are still relative to the part."""
+    kept = []
+    for seg in raw or []:
+        if not isinstance(seg, dict):
+            continue
+        start, end, text = _num(seg.get("start")), _num(seg.get("end")), str(seg.get("text") or "").strip()
+        if start is None or end is None or not text:
+            continue
+        start, end = min(max(0.0, start), length), min(max(0.0, end), length)
+        if end > start:
+            kept.append({"start": start, "end": end, "text": text})
+    kept.sort(key=lambda s: s["start"])
+    out: list[dict] = []
+    for seg in kept:
+        if out and seg["start"] < out[-1]["end"]:
+            seg["start"] = out[-1]["end"]
+        if seg["end"] > seg["start"]:
+            out.append(seg)
+    return out
+
+
+def spread_words(text: str, start: float, end: float) -> list[dict]:
+    """The phrase's time spread over its words by character length (as
+    video/captions.py does for edited text), rounded to 0.01. Each token
+    keeps its punctuation."""
+    tokens = text.split()
+    weights = [max(1, len(t)) for t in tokens]
+    total = sum(weights) or 1
+    span = end - start
+    words, t = [], start
+    for token, weight in zip(tokens, weights):
+        step = span * weight / total
+        words.append({"start": round(t, 2), "end": round(t + step, 2), "word": token})
+        t += step
+    if words:
+        words[-1]["end"] = round(end, 2)
+    return words
+
+
+def _shape(start: float, end: float, text: str) -> list[Segment]:
+    words = spread_words(text, start, end)
+    if not words:
+        return []
+    if end - start > cloud.MAX_SEGMENT:
+        return cloud.group_words(words)
+    return [Segment(start=round(start, 2), end=round(end, 2), text=" ".join(w["word"] for w in words),
+                    words=words)]
+
+
+_SILENCE_START = re.compile(r"silence_start:\s*(-?[\d.]+)")
+_SILENCE_END = re.compile(r"silence_end:\s*(-?[\d.]+)")
+
+
+def _silent(audio: Path, seconds: float) -> bool:
+    """Whether FFmpeg's silencedetect finds the part silent from start to end.
+    A part it cannot check is sent."""
+    need = max(0.1, seconds - 0.5)   # the part's length, less MP3 frame rounding
+    try:
+        result = subprocess.run(
+            [ffmpeg(), "-v", "info", "-nostats", "-i", str(audio),
+             "-af", f"silencedetect=noise={SILENCE_DB}:d={need:.2f}", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    log = result.stderr or ""
+    starts = [float(x) for x in _SILENCE_START.findall(log)]
+    ends = [float(x) for x in _SILENCE_END.findall(log)]
+    if not starts or starts[0] > 0.5:
+        return False
+    return not ends or ends[0] >= need

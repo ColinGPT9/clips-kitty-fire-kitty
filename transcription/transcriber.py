@@ -13,6 +13,7 @@ from pathlib import Path
 
 from core import cancel, progress
 from core.binaries import whisper_model
+from core.local_models import refuse_in_hosted
 from core.models import Segment
 
 # faster-whisper's engine, CTranslate2, is built against CUDA 12 and loads
@@ -88,6 +89,7 @@ def _on_gpu(model) -> bool:
 
 
 def _load_model(model_size: str, device: str):
+    refuse_in_hosted("Whisper")   # a no-op on the desktop
     # Imported lazily: loading faster-whisper/ctranslate2 takes seconds and
     # isn't needed when the transcript is cached.
     from faster_whisper import WhisperModel
@@ -216,6 +218,14 @@ def transcribe(
         # Also repair transcripts cached before the loop guard existed, so a
         # reprocess fixes them without paying for transcription again. The
         # file itself is left as the raw record of what Whisper returned.
+        _collapse_repetition_loops(segments)
+        return segments
+
+    if online and str(online.get("backend")) == "browser":
+        # Clips Kitty Fire Kitty only: Gemini in the visitor's page transcribes.
+        from transcription import browser
+
+        segments = browser.transcribe(video_path, video_id, transcript_dir, online, language=language)
         _collapse_repetition_loops(segments)
         return segments
 

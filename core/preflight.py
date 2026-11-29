@@ -184,9 +184,12 @@ def check_cloud_ai(provider: str, model: str, data_dir) -> Check:
 
 def check_cloud_transcription(provider: str, data_dir) -> Check:
     """Online transcription on the user's own key: is the key saved?"""
+    from core.local_models import is_hosted
     from llm.providers.catalog import get
     from llm.providers.keys import has_key
 
+    if provider == "browser" and is_hosted():   # Clips Kitty Fire Kitty: Gemini in the visitor's page
+        return Check(name="transcription", ok=True, detail="Gemini in the visitor's page (Firebase AI Logic)")
     spec = get(provider)
     if spec is None or not spec.stt:
         return Check(name="transcription", ok=False, detail=f"'{provider}' can't transcribe",
