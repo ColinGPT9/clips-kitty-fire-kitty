@@ -12,7 +12,7 @@
 
 # Imported when the engine starts (core/scheduler.py, sources/). Not an AI
 # model, and never called on this server: the web version takes uploads only.
-yt-dlp>=2026.8.19
+yt-dlp>=2026.11.23
 yt-dlp-ejs==0.8.0
 
 # Frames, panel edges and motion: plain image arithmetic, no model.
