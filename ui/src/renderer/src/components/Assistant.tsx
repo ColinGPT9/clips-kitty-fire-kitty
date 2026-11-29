@@ -23,6 +23,9 @@ import { seedOptions } from './queue/AddVideos'
 import { hostedJson } from '../hosted/hostedFetch'
 import YouTubeUploads, { planPrivacy, useYouTubeReady } from '../hosted/YouTubeUploads'
 import { MAX_ITEMS, postPlan } from '../hosted/youtubePost'
+// The web version's "attach a video and ask" (hosted/chatRun.ts), also
+// behind hostedChat only.
+import { requestChatRun } from '../hosted/chatRun'
 
 /** Ask AI Chat to do things in plain language.
  *
@@ -72,6 +75,10 @@ export default function Assistant({
   const setPlanNote = (value: string): void => updateChat({ planNote: value })
   const setSchedule = (value: ChatSchedule | null): void => updateChat({ schedule: value })
   const [input, setInput] = useState('')
+  // The web page only: a video attached to the next message, which starts the
+  // Make Shorts upload flow (hosted/chatRun.ts). Never set on the desktop.
+  const [attached, setAttached] = useState<File | null>(null)
+  const videoInput = useRef<HTMLInputElement>(null)
   // On the web only the owner may post; the card says so (lib/chatTransport).
   const owner = usePosting()
   // On the web the owner's YouTube plan card first asks whether YouTube is
@@ -271,7 +278,23 @@ export default function Assistant({
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
   }, [turns, busy])
 
+  /** The web page: a message with a video attached starts the same flow as
+   *  Make Shorts > Upload a video, with the words as the run's focus. */
+  const sendVideo = (file: File): void => {
+    const text = input.trim() || t('Clip this video')
+    setInput('')
+    setAttached(null)
+    addTurn({ role: 'user', text: `${text} (${file.name})` })
+    if (!requestChatRun({ file, text })) {
+      addTurn({ role: 'assistant', text: t('The page is still starting. Try again in a moment.') })
+    }
+  }
+
   const send = async (): Promise<void> => {
+    if (hostedChat && attached) {
+      if (!chatState().busy) sendVideo(attached)
+      return
+    }
     const text = input.trim()
     // Read from the store, not this render: another page's box may be busy.
     if (!text || chatState().busy) return
@@ -490,6 +513,12 @@ export default function Assistant({
         ) : (
           turns.map((turn, i) => (
             <div key={i} className={turn.role === 'user' ? 'text-right' : ''}>
+              {hostedChat && turn.runStatus ? (
+                /* A run started from AI Chat: its short status lines. */
+                <p className="text-sm text-muted" data-testid="chat-run-status" role="status">
+                  {turn.text}
+                </p>
+              ) : (
               <p
                 className={
                   turn.role === 'user'
@@ -499,6 +528,7 @@ export default function Assistant({
               >
                 {turn.text}
               </p>
+              )}
               {turn.steps && turn.steps.length > 0 && (
                 <ul className="mt-1 space-y-0.5">
                   {turn.steps.map((step, j) => (
@@ -566,20 +596,74 @@ export default function Assistant({
 
       {hostedChat && <YouTubeUploads />}
 
+      {hostedChat && attached && (
+        <div className="mt-3 shrink-0 flex">
+          <span
+            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-accent/50 bg-accent/10 pl-2.5 pr-1 py-0.5 text-xs"
+            role="group"
+            aria-label={t('Attached video')}
+          >
+            <span className="truncate">{attached.name}</span>
+            <button
+              type="button"
+              className="rounded-full px-1.5 text-muted hover:text-ink"
+              aria-label={t('Remove the attached video')}
+              onClick={() => setAttached(null)}
+            >
+              ×
+            </button>
+          </span>
+        </div>
+      )}
+
       <div className="flex gap-2 mt-3 shrink-0">
+        {hostedChat && (
+          <>
+            <button
+              type="button"
+              className="btn-ghost !px-2 !py-1 shrink-0"
+              aria-label={t('Attach a video')}
+              title={t('Attach a video')}
+              disabled={busy || ready === null}
+              onClick={() => videoInput.current?.click()}
+            >
+              <svg aria-hidden viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg>
+            </button>
+            <input
+              ref={videoInput}
+              type="file"
+              accept="video/mp4,video/*"
+              className="hidden"
+              tabIndex={-1}
+              aria-hidden
+              data-testid="chat-video-input"
+              onChange={(e) => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (f) setAttached(f)
+              }}
+            />
+          </>
+        )}
         <input
           className="input flex-1 min-w-0"
           data-assistant-input
           aria-label={t('Message for AI Chat')}
           value={input}
           disabled={busy || ready === null}
-          placeholder={ready === null ? t('Checking…') : t('Ask for something…')}
+          placeholder={ready === null ? t('Checking…') : hostedChat && attached ? t('What should the clips be about? (optional)') : t('Ask for something…')}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') void send()
           }}
         />
-        <button className="btn-accent !py-1" disabled={busy || !input.trim()} onClick={send}>
+        <button
+          className="btn-accent !py-1"
+          disabled={busy || (!input.trim() && !(hostedChat && attached))}
+          onClick={send}
+        >
           {busy ? t('Working…') : t('Ask')}
         </button>
       </div>

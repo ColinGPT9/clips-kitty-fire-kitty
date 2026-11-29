@@ -14,6 +14,10 @@ export interface ChatTurn {
   role: 'user' | 'assistant'
   text: string
   steps?: { tool: string; result: string }[]
+  /** The web page only (hosted/chatRun.ts): a status line of a run started
+   *  from AI Chat, kept under this id so it can be written again in place.
+   *  The desktop app never sets it. */
+  runStatus?: string
 }
 
 /** A social-platform schedule is a different plan from a YouTube one:

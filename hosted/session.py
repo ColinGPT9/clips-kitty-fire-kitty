@@ -28,8 +28,9 @@ HOSTED_NOTE = (
     "Clips Kitty desktop app). Posting goes straight to YouTube Shorts through YouTube's own "
     "API (the YouTube Data API v3): call publish_plan with the clip ids; the page shows the plan "
     "card, and only the app owner's click on it uploads each one, public. You never upload. "
-    "The web version makes gaming Shorts only. Runs started from AI Chat "
-    "have no layout boxes: for your own video, upload it on the page and place the boxes there."
+    "The web version makes gaming Shorts only. Runs you queue have no layout boxes: for their own "
+    "video, people upload it on the page, or attach it to their AI Chat message with the paperclip, "
+    "and place the boxes in the picker the page shows."
 )
 
 SECONDS_PER_RUN_GUESS = 300

@@ -7,6 +7,7 @@ import { t } from '../lib/i18n'
 import type { Clip, Job } from '../lib/types'
 import ActivityList from './ActivityList'
 import { startBridgeLoop } from './bridgeLoop'
+import { focusFromRequest, madeLine, onChatRun, sayRunStatus, uploadLine, type ChatRunRequest } from './chatRun'
 import { firebaseConfigured, firebaseReady } from './firebase'
 import GeminiPanel from './GeminiPanel'
 import { engineUrl, headers, hostedFetch, mediaToken, ownerToken, setMediaToken } from './hostedFetch'
@@ -37,10 +38,6 @@ import LayoutStep, {
 
 // ---- the engine's replies, read defensively (pageState.ts) ---------------------
 
-const UPSTREAM_URL = 'https://github.com/ColinGPT9/clips-studio'
-/** The free Clips Kitty desktop app's website (the clips-studio README's link). */
-const DESKTOP_URL = 'https://colingpt9.github.io/clips-studio/'
-
 /** A media token is `<visitor>.<exp>.<mac>`. Swap it only for another
  *  visitor or when under 30 minutes are left. */
 function needsNewMediaToken(current: string, next: string): boolean {
@@ -59,6 +56,20 @@ async function problem(res: Response, fallback: string): Promise<string> {
     /* not JSON */
   }
   return fallback
+}
+
+// ---- a run started from AI Chat (chatRun.ts) ----------------------------------
+
+/** One run asked for in AI Chat: which upload it is, the video's length for
+ *  the last line, and the job once it started. Its status lines go to AI Chat. */
+interface ChatFlow {
+  id: number
+  seq: number
+  minutes: number | null
+  videoId: string
+  jobId: number | null
+  pct: number
+  reported: boolean
 }
 
 // ---- the visitor's own run, remembered across reloads ------------------------
@@ -142,7 +153,7 @@ const ACTIVE = new Set<Job['status']>(['queued', 'running'])
 type Boot = 'starting' | 'ready' | 'not-set-up' | 'failed'
 
 const PAGE_WHERE =
-  'the Clips Kitty Fire Kitty web page: Make Shorts (upload a gaming video and place the boxes), the run, the clips, and the finished example'
+  'the Clips Kitty Fire Kitty web page: Make Shorts (upload a gaming video and place the boxes; a video attached to an AI Chat message goes the same way), the run, the clips, and the finished example'
 
 export default function HostedApp(): JSX.Element {
   const [boot, setBoot] = useState<Boot>(() => (firebaseConfigured() ? 'starting' : 'not-set-up'))
@@ -158,6 +169,9 @@ export default function HostedApp(): JSX.Element {
   const [startError, setStartError] = useState('')
   const [starting, setStarting] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  // The run AI Chat started, if the current upload or run is one.
+  const chatFlow = useRef<ChatFlow | null>(null)
+  const chatCount = useRef(0)
 
   const [run, setRun] = useState<MyRun | null>(() => loadRun())
   const [job, setJob] = useState<Job | null>(null)
@@ -250,6 +264,52 @@ export default function HostedApp(): JSX.Element {
     return () => clearInterval(id)
   }, [boot, pollSession])
 
+  // ---- AI Chat's status lines for a run it started ----------------------------
+  /** A line in AI Chat for this flow, under its own name (written in place). */
+  const chatSay = (flow: ChatFlow | null | undefined, key: string, text: string): void => {
+    if (flow) sayRunStatus(`${key}-${flow.id}`, text)
+  }
+
+  /** The video's length in minutes for the last line: the browser's reading,
+   *  else the engine's (GET /videos), else unknown. */
+  const flowMinutes = async (flow: ChatFlow, videoId: string): Promise<number | null> => {
+    if (flow.minutes !== null) return flow.minutes
+    try {
+      const res = await hostedFetch('/videos')
+      if (!res.ok) return null
+      const list = (await res.json()) as { video_id?: string; duration?: number }[]
+      const id = videoId || flow.videoId
+      const row = Array.isArray(list) ? list.find((v) => v && v.video_id === id) : undefined
+      return row && typeof row.duration === 'number' && row.duration > 0 ? row.duration / 60 : null
+    } catch {
+      return null
+    }
+  }
+
+  /** The last line in AI Chat: how many Shorts, from how long a video. No list. */
+  const reportChatRef = useRef({
+    done: async (jobId: number, videoId: string, count: number): Promise<void> => {
+      const flow = chatFlow.current
+      if (!flow || flow.jobId !== jobId || flow.reported) return
+      flow.reported = true
+      const minutes = await flowMinutes(flow, videoId)
+      chatSay(
+        flow,
+        'done',
+        minutes === null
+          ? t('Made {n} Shorts from your video.').replace('{n}', String(count))
+          : madeLine(count, minutes)
+      )
+    },
+    stopped: (j: Job): void => {
+      const flow = chatFlow.current
+      if (!flow || flow.jobId !== j.id || flow.reported) return
+      flow.reported = true
+      const why = (j.error || '').trim()
+      chatSay(flow, 'done', `${isStopped(j.status, j.error) ? t('The run stopped.') : t('The run failed.')}${why ? ` ${why}` : ''}`)
+    }
+  })
+
   // ---- the visitor's job, every 3 s while it runs ----------------------------
   const loadClips = useCallback(async (videoId: string): Promise<Clip[]> => {
     const res = await hostedFetch(`/videos/${encodeURIComponent(videoId)}/clips`)
@@ -281,11 +341,17 @@ export default function HostedApp(): JSX.Element {
           setJob(j)
           setProgress(j.status === 'running' ? readProgress(raw) : null)
           if (j.status === 'done') {
-            const list = await loadClips(run.videoId || jobVideoId(raw))
-            if (!gone) setClips(list)
+            const videoId = run.videoId || jobVideoId(raw)
+            const list = await loadClips(videoId)
+            if (gone) return
+            setClips(list)
+            void reportChatRef.current.done(j.id, videoId, list.length)
             return
           }
-          if (!ACTIVE.has(j.status)) return
+          if (!ACTIVE.has(j.status)) {
+            reportChatRef.current.stopped(j)
+            return
+          }
         }
       } catch {
         /* the session poll shows the engine is away */
@@ -302,9 +368,13 @@ export default function HostedApp(): JSX.Element {
   const busy = !!job && ACTIVE.has(job.status)
 
   // ---- start a run ------------------------------------------------------------
-  const startRun = async (req: RunBody): Promise<void> => {
+  const startRun = async (req: RunBody, flow: ChatFlow | null = null): Promise<void> => {
     setStartError('')
     setStarting(true)
+    const fail = (message: string): void => {
+      setStartError(message)
+      chatSay(flow, 'run', message)
+    }
     try {
       const res = await hostedFetch('/hosted/run', {
         method: 'POST',
@@ -312,13 +382,18 @@ export default function HostedApp(): JSX.Element {
         body: JSON.stringify(req)
       })
       if (!res.ok) {
-        setStartError(await problem(res, t("Couldn't start the run. Try again in a moment.")))
+        fail(await problem(res, t("Couldn't start the run. Try again in a moment.")))
         return
       }
       const body = (await res.json()) as { job_id?: number; video_id?: string }
       if (typeof body.job_id !== 'number' || !body.video_id) {
-        setStartError(t("Couldn't start the run. Try again in a moment."))
+        fail(t("Couldn't start the run. Try again in a moment."))
         return
+      }
+      if (flow) {
+        flow.jobId = body.job_id
+        flow.videoId = body.video_id
+        chatSay(flow, 'run', t('The run started. Gemini is working on your video; follow it in Your run on the page.'))
       }
       const next = { jobId: body.job_id, videoId: body.video_id }
       saveRun(next)
@@ -330,7 +405,7 @@ export default function HostedApp(): JSX.Element {
       setRun(next)
       void pollSession()
     } catch {
-      setStartError(t("Couldn't reach the engine. Check your connection and try again."))
+      fail(t("Couldn't reach the engine. Check your connection and try again."))
     } finally {
       setStarting(false)
     }
@@ -345,25 +420,33 @@ export default function HostedApp(): JSX.Element {
     // Not while the picker is open: the run waits for Use this layout (new
     // boxes) or X (the old ones), so an upload finishing mid-edit can't close it.
     if (!req || picking) return
+    // Asked for in AI Chat: the run's lines go there too.
+    const flow = chatFlow.current && chatFlow.current.seq === uploadSeq.current ? chatFlow.current : null
     uploadSeq.current += 1
     setUpload(null)
     setPicking(false)
-    void startRun(req)
+    void startRun(req, flow)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [upload, picking])
 
-  const pickFile = async (file: File | undefined): Promise<void> => {
+  /** Make Shorts > Upload a video, and AI Chat with a video attached (`flow`):
+   *  the same upload, picker and run. */
+  const pickFile = async (file: File | undefined, flow: ChatFlow | null = null): Promise<void> => {
     if (!file) return
     setStartError('')
+    const refuse = (message: string): void => {
+      setStartError(message)
+      chatSay(flow, 'upload', message)
+    }
     const maxMb = session?.maxUploadMb ?? DEFAULT_MAX_MB
     const maxMin = session?.maxUploadMinutes ?? DEFAULT_MAX_MIN
     if (file.size > maxMb * 1024 * 1024) {
-      setStartError(t('That file is too big. The web demo takes videos up to {mb} MB.').replace('{mb}', String(maxMb)))
+      refuse(t('That file is too big. The web demo takes videos up to {mb} MB.').replace('{mb}', String(maxMb)))
       return
     }
     const minutes = await videoMinutes(file)
     if (minutes !== null && minutes > maxMin + 0.05) {
-      setStartError(
+      refuse(
         t('That video is {n} minutes long. The web demo takes videos up to {max} minutes.')
           .replace('{n}', String(Math.ceil(minutes)))
           .replace('{max}', String(maxMin))
@@ -373,6 +456,15 @@ export default function HostedApp(): JSX.Element {
     // The upload and the picker start together: the boxes are placed while
     // the file goes up. Each change below is for this upload only.
     const seq = ++uploadSeq.current
+    if (flow) {
+      flow.seq = seq
+      flow.minutes = minutes
+      chatFlow.current = flow
+      chatSay(flow, 'upload', uploadLine(file.name, 0))
+    } else if (chatFlow.current && chatFlow.current.jobId === null) {
+      // An upload from the form replaces a chat upload that never started.
+      chatFlow.current = null
+    }
     const mine =
       (f: (p: PendingUpload) => PendingUpload) =>
       (p: PendingUpload | null): PendingUpload | null =>
@@ -384,19 +476,58 @@ export default function HostedApp(): JSX.Element {
       if (frames) {
         setUpload(mine((p) => ({ ...p, frames })))
         setPicking(true)
-      } else setUpload(mine((p) => ({ ...p, layout: BLURRED, note: t(NO_FRAMES_LINE) })))
+        if (flow) {
+          chatSay(flow, 'layout', t('Place the Webcam and Game boxes on the page, then press Use this layout.'))
+          // At phone width AI Chat covers the page: give the picker the screen.
+          if (window.innerWidth < 768) setPanelMode('closed')
+          requestAnimationFrame(() =>
+            document.getElementById('fk-make')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          )
+        }
+      } else {
+        setUpload(mine((p) => ({ ...p, layout: BLURRED, note: t(NO_FRAMES_LINE) })))
+        chatSay(flow, 'layout', t(NO_FRAMES_LINE))
+      }
     })
     try {
-      const videoId = await uploadFile(file, (progress) => setUpload(mine((p) => ({ ...p, progress }))))
+      const videoId = await uploadFile(file, (progress) => {
+        setUpload(mine((p) => ({ ...p, progress })))
+        const pct = Math.round(progress * 100)
+        if (flow && uploadSeq.current === seq && pct !== flow.pct) {
+          flow.pct = pct
+          chatSay(flow, 'upload', uploadLine(file.name, progress))
+        }
+      })
       setUpload(mine((p) => ({ ...p, progress: 1, videoId })))
+      if (uploadSeq.current === seq) chatSay(flow, 'upload', t('Uploaded {name}.').replace('{name}', file.name))
     } catch (e) {
       if (uploadSeq.current !== seq) return
       uploadSeq.current += 1
       setUpload(null)
       setPicking(false)
-      setStartError(e instanceof Error ? e.message : String(e))
+      const message = e instanceof Error ? e.message : String(e)
+      setStartError(message)
+      chatSay(flow, 'upload', message)
     }
   }
+
+  // ---- AI Chat: "Clip this video" with an MP4 attached --------------------------
+  const startFromChat = (req: ChatRunRequest): void => {
+    const id = ++chatCount.current
+    if (busy || starting || upload) {
+      sayRunStatus(`busy-${id}`, t('One video at a time. Your current run is on the page.'))
+      return
+    }
+    setFocus(focusFromRequest(req.text))
+    const flow: ChatFlow = { id, seq: -1, minutes: null, videoId: '', jobId: null, pct: 0, reported: false }
+    void pickFile(req.file, flow)
+  }
+  const startFromChatRef = useRef(startFromChat)
+  startFromChatRef.current = startFromChat
+  useEffect(() => {
+    if (boot !== 'ready') return
+    return onChatRun((req) => startFromChatRef.current(req))
+  }, [boot])
 
   const retry = async (): Promise<void> => {
     if (!job || !run) return
@@ -409,6 +540,11 @@ export default function HostedApp(): JSX.Element {
       }
       const body = (await res.json()) as { job_id?: number }
       const next = { jobId: typeof body.job_id === 'number' ? body.job_id : job.id, videoId: run.videoId }
+      // A retried AI Chat run still reports back there.
+      if (chatFlow.current?.jobId === job.id) {
+        chatFlow.current.jobId = next.jobId
+        chatFlow.current.reported = false
+      }
       runRef.current = next
       saveRun(next)
       setJob(null)
@@ -482,15 +618,7 @@ export default function HostedApp(): JSX.Element {
                   {t('Made for gaming videos with a facecam, like a GTA 6 stream.')}
                 </p>
                 <p className="mt-1 text-sm text-muted/90">
-                  {t('Built on Clips Kitty, the free open-source desktop app. No install, no account.')}{' '}
-                  <a
-                    className="text-accent font-medium underline underline-offset-2 hover:text-accent-strong"
-                    href={DESKTOP_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {t('Get the free Clips Kitty desktop app')}
-                  </a>
+                  {t('Made with Clips Kitty. No install, no account.')}
                 </p>
               </div>
             </div>
@@ -752,14 +880,7 @@ export default function HostedApp(): JSX.Element {
                   )}
                   <p>
                     {t('Built for #BuildHybridAI.')} {t('Uses Gemini through Firebase AI Logic.')}{' '}
-                    <a
-                      className="text-accent underline-offset-2 hover:underline"
-                      href={UPSTREAM_URL}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {t('Built on Clips Kitty')}
-                    </a>
+                    {t('Made with Clips Kitty')}
                   </p>
                 </div>
               </div>

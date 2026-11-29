@@ -10,7 +10,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Clips Kitty Fire Kitty</title>
-<meta name="description" content="Clips Kitty Fire Kitty is the web version of Clips Kitty, the free, open-source app that turns long videos into Shorts. Get the free Clips Kitty desktop app for Windows.">
+<meta name="description" content="Clips Kitty Fire Kitty turned long videos into Shorts with Gemini. Made with Clips Kitty.">
 <link rel="icon" href="/favicon.ico">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Clips Kitty">
@@ -31,7 +31,6 @@
  "operatingSystem": "Windows",
  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
- "url": "https://apps.microsoft.com/detail/9NB6XT7DSQZZ",
  "sameAs": ["@REPO_URL@"]}
 </script>
 <style>
@@ -49,7 +48,7 @@
   <h1>The Clips Kitty Fire Kitty web demo has ended</h1>
   <p>Thank you for trying it during #BuildHybridAI.</p>
   <p>Clips Kitty Fire Kitty was the web version of Clips Kitty, the free, open-source app that turns long videos into Shorts.</p>
-  <p><a href="https://apps.microsoft.com/detail/9NB6XT7DSQZZ">Get the free Clips Kitty desktop app</a></p>
+  <p>Made with Clips Kitty.</p>
   <p>The code of Clips Kitty Fire Kitty (AGPL-3.0): <a href="@REPO_URL@">@REPO_URL@</a></p>
 </main>
 </body>
