@@ -297,6 +297,94 @@ def test_a_run_stays_under_15_requests_a_minute(page, waits, tmp_path, monkeypat
     assert max(sum(1 for t in starts if a <= t < a + 60) for a in starts) <= 14
 
 
+# Made-up answers shaped like a real case, for part 6 (300-360 s, sent as
+# 294-366 s), times relative to the part: the first came back with a 200 and
+# almost no words, the second is a normal answer.
+EMPTY_PART_6 = {"language": "en", "segments": [
+    {"start": 8.0, "end": 9.9, "text": "Okay, let us see what this does."},
+    {"start": 10.4, "end": 27.7, "text": "Hmm"},
+    {"start": 27.7, "end": 71.0, "text": "wow."}]}
+NORMAL_PART_6 = {"language": "en", "segments": [
+    {"start": 12.2, "end": 12.8, "text": "I see it."},
+    {"start": 17.6, "end": 19.0, "text": "Green box moves left now."},
+    {"start": 24.6, "end": 26.3, "text": "Look at the corner over there."},
+    {"start": 35.8, "end": 36.5, "text": "Stay here."},
+    {"start": 36.7, "end": 37.6, "text": "Hold on."},
+    {"start": 38.0, "end": 39.9, "text": "Turn around and look up."},
+    {"start": 54.7, "end": 55.5, "text": "How far is it?"},
+    {"start": 59.2, "end": 60.4, "text": "We are almost there."}]}
+EMPTY = {"language": "en", "segments": []}
+
+
+def test_a_nearly_empty_part_6_is_asked_again_within_the_pacing(loud_video, page, tmp_path, waits, capsys):
+    calls, answers = page
+    answers += [EMPTY, EMPTY_PART_6, NORMAL_PART_6, EMPTY]
+    segments = _run(loud_video, tmp_path)
+    assert len(calls) == 4
+    assert calls[2]["audio"] == calls[1]["audio"] and calls[2]["prompt"] == calls[1]["prompt"]
+    texts = [s.text for s in segments]
+    assert "We are almost there." in texts and "Hmm" not in texts and "wow." not in texts
+    assert waits == [browser.PART_GAP_S] * 3   # the second ask is paced like a part
+    out = capsys.readouterr().out
+    assert "Part 2: Gemini's answer looks nearly empty (a phrase of 17 s with 1 word), asking once more" in out
+    assert "Part 2: the second answer is fine" in out
+
+
+def test_a_normal_part_is_not_asked_again(loud_video, page, tmp_path, waits):
+    calls, answers = page
+    answers += [EMPTY, NORMAL_PART_6, EMPTY]
+    _run(loud_video, tmp_path)
+    assert len(calls) == 3 and waits == [browser.PART_GAP_S] * 2
+
+
+def test_the_rule_flags_only_nearly_empty_answers():
+    def check(answer, length=72.0):
+        return browser._nearly_empty(browser._phrases(answer["segments"], length))
+
+    assert check(EMPTY_PART_6) and not check(NORMAL_PART_6) and not check(EMPTY)
+    # spread thin over many short phrases, with no long one
+    thin = {"segments": [{"start": t, "end": t + 5, "text": "uh"} for t in range(0, 60, 6)]}
+    assert check(thin) == "10 words over 50 s of phrases"
+    # a long phrase that really has its words is fine
+    assert not check({"segments": [{"start": 0, "end": 12, "text": " ".join(["word"] * 30)}]})
+
+
+def test_a_quiet_part_is_asked_at_most_twice_and_the_better_answer_kept(loud_video, page, tmp_path, waits, capsys):
+    """Gameplay only: Gemini says nobody talks (no second ask, see the test
+    above), or answers with a long wordless phrase both times (asked twice,
+    never more)."""
+    calls, answers = page
+    hum = {"language": "en", "segments": [{"start": 8, "end": 68, "text": "Hmm."}]}
+    hum2 = {"language": "en", "segments": [{"start": 8, "end": 22, "text": "Hmm, yeah."}]}
+    answers += [EMPTY, hum, hum2, EMPTY]
+    segments = _run(loud_video, tmp_path)
+    assert len(calls) == 4 and waits == [browser.PART_GAP_S] * 3
+    assert [s.text for s in segments] == ["Hmm, yeah."]
+    assert "the second answer is nearly empty too (a phrase of 14 s with 2 words), keeping it" in capsys.readouterr().out
+
+    calls.clear()
+    answers += [EMPTY, hum2, hum, EMPTY]
+    segments = _run(loud_video, tmp_path / "again")
+    assert len(calls) == 4 and [s.text for s in segments] == ["Hmm, yeah."]
+    assert "keeping the first" in capsys.readouterr().out
+
+
+def test_a_failed_second_ask_keeps_the_first_answer(loud_video, page, tmp_path, waits, capsys):
+    calls, answers = page
+    answers += [EMPTY, EMPTY_PART_6, LLMError("provider_down", "down"), LLMError("provider_down", "down"), EMPTY]
+    segments = _run(loud_video, tmp_path)
+    assert len(calls) == 5 and any("Hmm" in s.text for s in segments)
+    assert "the second ask failed, keeping the first answer" in capsys.readouterr().out
+
+
+def test_an_empty_second_answer_does_not_replace_a_few_real_words(loud_video, page, tmp_path, waits, capsys):
+    calls, answers = page
+    answers += [EMPTY, EMPTY_PART_6, EMPTY, EMPTY]
+    segments = _run(loud_video, tmp_path)
+    assert len(calls) == 4 and "Okay, let us see what this does." in [s.text for s in segments]
+    assert "the second answer is nearly empty too (no words), keeping the first" in capsys.readouterr().out
+
+
 def test_other_failures_retry_at_once(video, page, tmp_path, waits):
     calls, answers = page
     answers += ["not json", {"language": "en", "segments": []},

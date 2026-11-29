@@ -48,6 +48,16 @@ PART_GAP_S = 4.5
 # only 2 s, so a part still refused for the rate waits this long, once,
 # before the engine's single retry.
 RATE_WAIT_S = 30.0
+# Gemini can answer a part that has speech with a 200 and almost no words: in
+# one real run, a part came back as one word over 17 s and one over 43 s. Such
+# a part is asked once more (paced like any part). Picked from every part of
+# three real runs: real phrases ran at most 7.3 s and 1.4 s a word, and every
+# real part had at least 2.8 words a second of phrase time; the empty part
+# had a 43 s one-word phrase and 0.14 words a second.
+LONG_PHRASE_S = 10.0     # a phrase at least this long...
+SLOW_PHRASE_S = 2.5      # ...with more than this many seconds a word has lost its words
+PART_PHRASE_S = 10.0     # a part whose phrases cover at least this long...
+PART_WORDS_PER_S = 0.75  # ...with fewer words a second than this is nearly empty
 _BUSY = ("provider_down", "rate_limited")
 _RATE = re.compile(r"429|quota|rate.?limit|resource.?exhausted|too many requests", re.IGNORECASE)
 _sleep = time.sleep     # replaced in tests
@@ -137,12 +147,13 @@ def transcribe(video_path: Path, video_id: str, transcript_dir: Path, online: di
                 print(f"      Part {i + 1} of {n} ({seconds:.0f} s) to Gemini")
                 payload = {"mime": "audio/mpeg", "data": base64.b64encode(audio.read_bytes()).decode("ascii"),
                            "seconds": round(seconds, 2)}
-                answer, parsed = _ask_part(bridge, visitor, job_id, active_video or video_id, i + 1,
-                                           prompt_for(seconds, language), payload, pace)
+                answer, parsed, phrases = _ask_full_part(bridge, visitor, job_id, active_video or video_id,
+                                                         i + 1, prompt_for(seconds, language), payload,
+                                                         seconds, pace)
                 model = model or str(answer.get("model") or "")
                 detected = detected or cloud.normalize_language(str(parsed.get("language") or ""))
                 own_end = start + CHUNK_S if i < n - 1 else float("inf")
-                for seg in _phrases(parsed.get("segments"), seconds):
+                for seg in phrases:
                     s, e = seg["start"] + clip_from, seg["end"] + clip_from
                     if not start <= s < own_end:   # the overlap is context; a phrase belongs where it starts
                         continue
@@ -231,6 +242,57 @@ def _ask_part(bridge, visitor, job_id, video_id, part: int, prompt: str, audio: 
             why = "not the JSON asked for"
         print(f"      Part {part}: Gemini's answer failed ({why}), attempt {attempt} of 2")
     raise RuntimeError(failed(part))
+
+
+def _ask_full_part(bridge, visitor, job_id, video_id, part: int, prompt: str, audio: dict,
+                   seconds: float, pace: _Pacer) -> tuple[dict, dict, list[dict]]:
+    """_ask_part, and once more when the answer is nearly empty (see
+    _nearly_empty). The second ask goes through the same pacing. If it is
+    nearly empty too, has no words, or fails, the answer with more words is
+    kept (the first on a tie)."""
+    answer, parsed = _ask_part(bridge, visitor, job_id, video_id, part, prompt, audio, pace)
+    phrases = _phrases(parsed.get("segments"), seconds)
+    why = _nearly_empty(phrases)
+    if not why:
+        return answer, parsed, phrases
+    print(f"      Part {part}: Gemini's answer looks nearly empty ({why}), asking once more")
+    try:
+        answer2, parsed2 = _ask_part(bridge, visitor, job_id, video_id, part, prompt, audio, pace)
+    except RuntimeError:
+        print(f"      Part {part}: the second ask failed, keeping the first answer")
+        return answer, parsed, phrases
+    phrases2 = _phrases(parsed2.get("segments"), seconds)
+    why2 = _nearly_empty(phrases2)
+    if not why2 and phrases2:   # no phrases is not better than a few words
+        print(f"      Part {part}: the second answer is fine")
+        return answer2, parsed2, phrases2
+    why2 = why2 or "no words"
+    if _words(phrases2) > _words(phrases):
+        print(f"      Part {part}: the second answer is nearly empty too ({why2}), keeping it: "
+              f"it has more words ({_words(phrases2)} against {_words(phrases)})")
+        return answer2, parsed2, phrases2
+    print(f"      Part {part}: the second answer is nearly empty too ({why2}), keeping the first: "
+          f"it has as many words or more ({_words(phrases)} against {_words(phrases2)})")
+    return answer, parsed, phrases
+
+
+def _words(phrases: list[dict]) -> int:
+    return sum(len(p["text"].split()) for p in phrases)
+
+
+def _nearly_empty(phrases: list[dict]) -> str:
+    """Why a part's phrases look like Gemini lost the words, or "" when they
+    look fine. No phrases at all is fine: Gemini says nobody talks (gameplay
+    only), so a quiet part is never asked again for that."""
+    for p in phrases:
+        length, words = p["end"] - p["start"], len(p["text"].split())
+        if length >= LONG_PHRASE_S and length > SLOW_PHRASE_S * words:
+            return f"a phrase of {length:.0f} s with {words} word{'' if words == 1 else 's'}"
+    covered = sum(p["end"] - p["start"] for p in phrases)
+    words = _words(phrases)
+    if covered >= PART_PHRASE_S and words < PART_WORDS_PER_S * covered:
+        return f"{words} words over {covered:.0f} s of phrases"
+    return ""
 
 
 def _parse(text) -> dict:
