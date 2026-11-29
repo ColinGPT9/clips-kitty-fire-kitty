@@ -19,7 +19,7 @@ git log -1 --before=2026-11-11T00:00 HEAD
 
 ## 2. Built Nov 11 to 30 in Clips Kitty (then carried into Clips Kitty Fire Kitty)
 
-From `git log --reverse 24edc484..HEAD`, star-goal and badge commits left out. The Nov 29 commits that post straight to YouTube Shorts from the web version (dae11ebc, 3284ccbc, 11a5c612 and the follow-up fixes) are in Clips Kitty Fire Kitty only, so they are listed in section 3.
+From `git log --reverse 24edc484..HEAD`, star-goal and badge commits left out. The Nov 29 commits that post straight to YouTube Shorts from the web version (b2867cf5, 31985fc4, 2a40f3e7 and the follow-up fixes) are in Clips Kitty Fire Kitty only, so they are listed in section 3.
 
 ### The text box and HyperFrames (the two pieces Clips Kitty Fire Kitty builds on)
 
@@ -88,10 +88,10 @@ Posting straight to YouTube Shorts was built on Nov 29:
 
 | Date | Commit | What |
 |---|---|---|
-| Nov 29 | dae11ebc | The plan card posts straight to YouTube Shorts on the web page |
-| Nov 29 | 3284ccbc | The engine side: the owner's device sign-in, the owner-only click, limits and plain words |
-| Nov 29 | 11a5c612 | Merge of the two |
-| Nov 29 | 71db9e04 | Fixes from the review: a network error is not an expired sign-in, visitors still see the plan card, the hourly cap counted up front, the private-lock wording updated |
+| Nov 29 | b2867cf5 | The plan card posts straight to YouTube Shorts on the web page |
+| Nov 29 | 31985fc4 | The engine side: the owner's device sign-in, the owner-only click, limits and plain words |
+| Nov 29 | 2a40f3e7 | Merge of the two |
+| Nov 29 | 7c91f93f | Fixes from the review: a network error is not an expired sign-in, visitors still see the plan card, the hourly cap counted up front, the private-lock wording updated |
 
 The commit list for this part is added at the submission tag (`buildhybridai-2026`):
 
