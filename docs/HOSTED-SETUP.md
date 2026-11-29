@@ -4,6 +4,8 @@ Clips Kitty Fire Kitty is the web version of Clips Kitty, built for #BuildHybrid
 
 About 50 minutes in all. Nothing here is secret except the owner passphrase and the WoopSocial API key in step 7, and those are only ever typed on the server.
 
+Posting uses [WoopSocial](https://woopsocial.com/?via=clipskitty). Affiliate link: Clips Kitty may earn a commission if you sign up through it, at no extra cost to you.
+
 Keep a note open and write down, as you go:
 - the **project ID** (it may be `clips-kitty-fire-kitty`, or something like `clips-kitty-fire-kitty-1a2b3` if that is taken);
 - the **project number**;
@@ -124,9 +126,10 @@ npx firebase-tools deploy --only hosting --project <project-id>
 The page is then at `https://<project-id>.web.app`. `firebase.json` holds the page's security header; its `<engine-host>` placeholder is replaced with the server's sslip.io name before the deploy.
 
 ## Later (no rush)
-- **Saturday morning:** your click-through of the web link.
-- **Saturday:** your go for the real posting run, and recording the demo.
-- **Sunday Nov 29:** you upload the video and submit on Devpost. Deadline Mon Nov 30, 2:00 pm PT (5:00 pm ET).
+- **Sunday Nov 29, morning:** your click-through of the web link.
+- **Then:** a dry run **by uploading the MP4** and the recording. Leave some time between them (the server's CPU is burstable). You give the go for the one real post.
+- **Afternoon:** the demo video is made; you upload it to YouTube as **Public**.
+- **Evening:** you paste the Devpost text and submit. The deadline is Mon Nov 30, 2:00 PM PT (5:00 PM ET), so Monday is spare.
 
 ## After judging (Dec 16 or later)
 Only you click these. About 10 minutes.
