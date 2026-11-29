@@ -113,4 +113,11 @@ class BrowserBackend(LLMBackend):
         where = WHERE.get(answer.get("source") or "", "in the browser")
         reason = f" ({answer['reason']})" if answer.get("reason") else ""
         print(f"      Gemini answered {where} in {seconds} s: {purpose}{reason}")
-        return answer.get("text") or ""
+        text = answer.get("text") or ""
+        if purpose == PURPOSES["analysis.metadata"]:
+            # Titles, descriptions and hashtags are shown on the page and
+            # posted: swear words masked ("F*cked!"). Captions stay as spoken.
+            from hosted.clean_words import mask_answer
+
+            text = mask_answer(text)
+        return text
