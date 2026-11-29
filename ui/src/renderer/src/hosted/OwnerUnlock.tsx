@@ -100,7 +100,7 @@ export default function OwnerUnlock({ onChange }: { onChange?: (owner: boolean) 
             {t('Owner passphrase')}
           </label>
           <p className="text-xs text-muted">
-            {t('Only for the app owner. It turns on posting from the plan card.')}
+            {t('Only for the app owner. It turns on posting to YouTube Shorts from the plan card.')}
           </p>
           <input
             id="fk-owner-pass"

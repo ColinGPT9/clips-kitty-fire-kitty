@@ -1,61 +1,43 @@
 [
   {
-    "name": "woopsocial_status",
-    "title": "Is WoopSocial publishing ready",
-    "description": "Whether Clips Kitty can post to social platforms through the person's WoopSocial account. Check this before offering to schedule anything.",
+    "name": "youtube_status",
+    "title": "Is YouTube connected",
+    "description": "Whether Clips Kitty can publish to YouTube right now, which channel, and how many uploads are left today. Check this before planning a batch.",
     "inputSchema": {
       "type": "object",
       "properties": {}
     }
   },
   {
-    "name": "schedule_clips_plan",
-    "title": "Plan a posting schedule",
-    "description": "Work out what posting a set of clips would do: which clips, which platforms, and the exact time each one would go out. Creates nothing and posts nothing. Give video_id to take every rendered clip from a video, or clip_ids for specific ones. Spacing: per_day for a daily budget (\"5 a day\" is per_day 5, the default when no spacing is given, because WoopSocial allows about 5 YouTube posts a day), or every_hours for a flat gap (24 is one a day). Always show the result and get a clear yes — the person confirms in the app.",
+    "name": "publish_plan",
+    "title": "Plan a batch of uploads",
+    "description": "Work out what publishing these clips would do: final titles, descriptions and publish times. Creates nothing. Give start_at (with a timezone offset) and every_hours to space them out, or neither to upload as soon as each is ready. ALWAYS show the plan and get a yes before executing it.",
     "inputSchema": {
       "type": "object",
       "properties": {
-        "video_id": {
-          "type": "string",
-          "description": "Take every rendered clip from this video."
-        },
         "clip_ids": {
           "type": "array",
           "items": {
             "type": "integer"
-          }
-        },
-        "platforms": {
-          "type": "array",
-          "items": {
-            "type": "string"
           },
-          "description": "Defaults to youtube. e.g. ['youtube', 'tiktok']."
-        },
-        "per_day": {
-          "type": "integer",
-          "description": "Posts a day, queued behind what is already scheduled. Defaults to 5 when no spacing is given."
-        },
-        "gap_hours": {
-          "type": "number",
-          "description": "Hours between a day's posts. Defaults to 1."
-        },
-        "every_hours": {
-          "type": "number",
-          "description": "A flat gap instead of a daily budget. 1 is hourly, 24 is daily."
+          "description": "Clips to publish, from list_clips"
         },
         "start_at": {
           "type": "string",
-          "description": "RFC 3339 WITH offset. Defaults to now."
+          "description": "When the first goes out, RFC 3339 with an offset, e.g. 2026-09-18T12:00:00-05:00"
         },
-        "hashtags": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Added to every clip in the run. The # is optional."
+        "every_hours": {
+          "type": "number",
+          "description": "Hours between videos, e.g. 1 or 0.5"
+        },
+        "privacy": {
+          "type": "string",
+          "description": "public, unlisted or private. Scheduled videos are private until their time."
         }
-      }
+      },
+      "required": [
+        "clip_ids"
+      ]
     }
   },
   {

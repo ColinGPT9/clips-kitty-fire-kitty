@@ -42,8 +42,8 @@ async function fakeEngine(input: string | URL | Request, init: RequestInit = {})
   if (path.startsWith('/agent/')) return new Response('{"detail": "Not part of the web demo."}', { status: 404 })
   if (path === '/hosted/agent-brief') return Response.json({ system: 'RULES', tools })
   if (path === '/videos/v1/clips') return Response.json([{ id: 7, path: 'x.mp4' }])
-  if (path === '/woopsocial/batch/plan') {
-    return Response.json({ provider: 'woopsocial', items: [{ clip_id: 7, title: 'T', description: '', privacy: 'public', publish_at: null }], warnings: [], platforms: ['youtube'], per_day: 5 })
+  if (path === '/publish/plan') {
+    return Response.json({ items: [{ clip_id: 7, title: 'T', description: '', privacy: 'public', publish_at: null }], warnings: [] })
   }
   if (path === '/mcp') {
     if (method !== 'POST') return new Response(null, { status: 405 })
@@ -62,7 +62,12 @@ async function fakeEngine(input: string | URL | Request, init: RequestInit = {})
     if (body.method === 'tools/list') return Response.json({ jsonrpc: '2.0', id: body.id, result: { tools } })
     if (body.method === 'tools/call') {
       const name = body.params.name
-      const text = name === 'list_videos' ? 'v1    1 clips  done  The sample' : `${name} ok`
+      const text =
+        name === 'list_videos'
+          ? 'v1    1 clips  done  The sample'
+          : name === 'list_clips'
+            ? '[7] score  91  0m10s-0m40s  The heist'
+            : `${name} ok`
       return Response.json({ jsonrpc: '2.0', id: body.id, result: { content: [{ type: 'text', text }], isError: false } })
     }
     return Response.json({ jsonrpc: '2.0', id: body.id, error: { code: -32601, message: 'Unknown method' } })
@@ -92,8 +97,12 @@ test('the AI Chat panel is ready while the engine has no /agent/*', async () => 
 test('a message runs in the page over /mcp and gives the plan card', async () => {
   seen.length = 0
   const out = await sendChat('post my clips', [], undefined, '', 'Clips Kitty Fire Kitty')
-  assert.deepEqual(out.steps.map((s) => s.tool), ['list_videos', 'schedule_clips_plan'])
+  assert.deepEqual(out.steps.map((s) => s.tool), ['list_videos', 'list_clips', 'publish_plan'])
   assert.equal(out.plan?.items[0].clip_id, 7)
+  // The YouTube Shorts card: POST /publish/plan, public, no WoopSocial.
+  const planned = seen.find((r) => r.url === 'https://engine.test/publish/plan')
+  assert.deepEqual(planned?.body, { clip_ids: [7], privacy: 'public' })
+  assert.ok(!seen.some((r) => r.url.includes('woopsocial')))
   assert.ok(!seen.some((r) => r.url.includes('/agent/')))
   const mcp = seen.filter((r) => r.url === 'https://engine.test/mcp')
   assert.ok(mcp.length >= 4, 'initialize, initialized, tools/list, tools/call')

@@ -117,7 +117,8 @@ function reply(text: string, calls: { name: string; args: Json }[] = []): ChatRe
 }
 
 /** A chat that knows two requests: make Shorts from the sample, and post the
- *  clips. Anything else gets a plain answer. */
+ *  best clip to YouTube Shorts (publish_plan, or schedule_clips_plan where the
+ *  engine offers only that). Anything else gets a plain answer. */
 export function fakeStartChat(opts: {
   system: string
   declarations: ToolDeclaration[]
@@ -157,17 +158,26 @@ export function fakeStartChat(opts: {
       const said = String(first?.response?.result ?? '')
       if (intent === 'post' && first?.name === 'list_videos' && step === 1) {
         const video = /^(\S+)/.exec(said.trim())?.[1]
+        if (video && !/^No$/.test(video) && can.has('publish_plan') && can.has('list_clips')) {
+          return reply('', [{ name: 'list_clips', args: { video_id: video } }])
+        }
         if (video && !/^No$/.test(video) && can.has('schedule_clips_plan')) {
           return reply('', [{ name: 'schedule_clips_plan', args: { video_id: video, per_day: 5 } }])
         }
         return reply('There are no finished videos to post yet.')
+      }
+      if (intent === 'post' && first?.name === 'list_clips' && step === 2) {
+        // The best clip, the first line of list_clips ("[12] score 91 ...").
+        const best = /\[(\d+)\]/.exec(said)?.[1]
+        if (best) return reply('', [{ name: 'publish_plan', args: { clip_ids: [Number(best)] } }])
+        return reply('There are no finished clips to post yet.')
       }
       if (intent === 'sample') {
         // Say what the tool said when it did not queue (the real Gemini would).
         if (/not queued|not answering|^error/i.test(said) || !/queued/i.test(said)) return reply(said || 'Done.')
         return reply('I queued the sample. The clips show here when they are ready.')
       }
-      if (intent === 'post') return reply('Here is the plan. Nothing is posted until the owner presses the button.')
+      if (intent === 'post') return reply('Here is the plan for YouTube Shorts. Nothing is posted until the owner presses the button.')
       return reply('Done.')
     }
   }

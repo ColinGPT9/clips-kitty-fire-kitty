@@ -18,6 +18,11 @@ import { planPlatforms, planTime } from '../lib/planText'
 import { useEvents } from '../lib/useEvents'
 import AssistantModelPicker from './AssistantModelPicker'
 import { seedOptions } from './queue/AddVideos'
+// The web version's YouTube Shorts posting (Clips Kitty Fire Kitty). Every
+// use is behind hostedChat, so the desktop build drops it.
+import { hostedJson } from '../hosted/hostedFetch'
+import YouTubeUploads, { planPrivacy, useYouTubeReady } from '../hosted/YouTubeUploads'
+import { MAX_ITEMS, postPlan } from '../hosted/youtubePost'
 
 /** Ask AI Chat to do things in plain language.
  *
@@ -68,7 +73,13 @@ export default function Assistant({
   const setSchedule = (value: ChatSchedule | null): void => updateChat({ schedule: value })
   const [input, setInput] = useState('')
   // On the web only the owner may post; the card says so (lib/chatTransport).
-  const posting = usePosting()
+  const owner = usePosting()
+  // On the web the owner's YouTube plan card first asks whether YouTube is
+  // connected, so it can say "Connect YouTube first" instead of failing.
+  // Visitors never ask: the channel's details are the owner's.
+  const youtube = useYouTubeReady(hostedChat && !!plan && !schedule && owner.allowed)
+  const youtubeBlocked = hostedChat && !schedule && owner.allowed && youtube.ready !== true
+  const posting = { note: owner.note, allowed: owner.allowed && !youtubeBlocked }
   const scrollRef = useRef<HTMLDivElement>(null)
   // The Gemma 4 build to offer when nothing installed can run the box (#121).
   const [install, setInstall] = useState<{ model: string; size_gb: number } | null>(null)
@@ -348,6 +359,21 @@ export default function Assistant({
         setSchedule(null)
         return
       }
+      if (hostedChat) {
+        // Straight to YouTube Shorts with YouTube's own upload, on this
+        // click only. The card's progress and links show below it.
+        const items = plan
+        setPlan(null)
+        addTurn({
+          role: 'assistant',
+          text: `${t('Posting')} ${Math.min(items.length, MAX_ITEMS)} ${t("to YouTube Shorts with YouTube's own upload.")}`
+        })
+        setBusy(false)
+        postPlan({ json: hostedJson }, items)
+          .then((summary) => addTurn({ role: 'assistant', text: t(summary) }))
+          .catch((e) => addTurn({ role: 'assistant', text: String(e).replace(/^Error:\s*/, '') }))
+        return
+      }
       const res = await api.executePublishPlan(plan)
       const parts = [`${t('Uploading')} ${res.started.length}.`]
       for (const row of res.skipped) parts.push(`${t('Skipped clip')} ${row.clip_id}: ${row.reason}`)
@@ -500,8 +526,16 @@ export default function Assistant({
                       ? `, ${t('one every')} ${schedule.every_hours}h`
                       : ''
                 }. ${t('Nothing has been posted yet.')}`
-              : `${plan.length} ${t('clips ready to upload. Nothing has been uploaded yet.')}`}
+              : hostedChat
+                ? `${plan.length} ${t('ready to post to YouTube Shorts. Nothing has been posted yet.')}`
+                : `${plan.length} ${t('clips ready to upload. Nothing has been uploaded yet.')}`}
           </p>
+          {hostedChat && !schedule && (
+            <p className="text-[11px] text-muted">
+              {t("Posts straight to YouTube Shorts with YouTube's own upload (YouTube Data API), as")}{' '}
+              {t(planPrivacy(plan))}.
+            </p>
+          )}
           {schedule && schedule.hashtags.length > 0 && (
             <p className="text-[11px] text-muted">
               {t('Adding')} {schedule.hashtags.map((h) => `#${h}`).join(' ')}
@@ -514,9 +548,10 @@ export default function Assistant({
           ))}
           {planNote && <p className="text-[11px] text-warn">{planNote}</p>}
           {posting.note && <p className="text-[11px] text-muted">{t(posting.note)}</p>}
+          {youtubeBlocked && youtube.note && <p className="text-[11px] text-warn">{t(youtube.note)}</p>}
           <div className="flex gap-2 pt-1">
             <button className="btn-accent !py-1 text-xs" disabled={busy || !posting.allowed} onClick={confirmPlan}>
-              {schedule ? t('Schedule these') : t('Upload these')}
+              {schedule ? t('Schedule these') : hostedChat ? t('Post to YouTube Shorts') : t('Upload these')}
             </button>
             <button
               className="btn-ghost !py-1 text-xs"
@@ -528,6 +563,8 @@ export default function Assistant({
           </div>
         </div>
       )}
+
+      {hostedChat && <YouTubeUploads />}
 
       <div className="flex gap-2 mt-3 shrink-0">
         <input

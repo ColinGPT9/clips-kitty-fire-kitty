@@ -13,9 +13,13 @@
  *  - up to 8 turns; each tool result goes back cut to 4,000 characters;
  *  - posting is never the model's: the HUMAN_ONLY tools get NEEDS_CLICK, and
  *    publish_when_done is dropped, as agent.guarded_call does;
- *  - a schedule_clips_plan result becomes the plan card: the page asks
- *    POST /woopsocial/batch/plan for the items, as /agent/chat does
- *    (server/api.py, agent_chat's call_tool). A plan posts nothing.
+ *  - a publish_plan result becomes the plan card for YouTube Shorts: the
+ *    page asks POST /publish/plan for the items, and the owner's click on the
+ *    card uploads them straight to YouTube with YouTube's own API
+ *    (hosted/youtubePost.ts). A schedule_clips_plan result still becomes the
+ *    other platforms' card, through POST /woopsocial/batch/plan, as
+ *    /agent/chat does (server/api.py, agent_chat's call_tool). A plan posts
+ *    nothing.
  *
  *  The loop is runBox(deps, ...), so tests drive it with a fake model and a
  *  fake MCP server. */
@@ -180,6 +184,31 @@ export async function schedulePlan(deps: BoxDeps, args: Record<string, unknown>)
   }
 }
 
+/** The engine's plain words when YouTube can't take an upload yet. */
+export const YOUTUBE_NOTICE = /(Connect YouTube first|Sign in again)[^\n]*/
+
+/** The plan card's items for a publish_plan call: YouTube Shorts, uploaded
+ *  with YouTube's own API on the owner's click, public and right away (the
+ *  web version's publish_plan takes only clip_ids; the privacy is still sent,
+ *  so it is never left to a default). Null when the plan can't be had (the
+ *  card just doesn't show). */
+export async function publishPlan(deps: BoxDeps, args: Record<string, unknown>): Promise<BoxPlan | null> {
+  try {
+    const clipIds = (Array.isArray(args.clip_ids) ? args.clip_ids : [])
+      .map((id) => Number(id))
+      .filter((id) => Number.isInteger(id) && id > 0)
+    if (!clipIds.length) return null
+    const plan = await deps.json<BoxPlan>('/publish/plan', {
+      method: 'POST',
+      body: JSON.stringify({ clip_ids: clipIds, privacy: 'public' })
+    })
+    if (!plan || !Array.isArray(plan.items)) return null
+    return { ...plan, warnings: plan.warnings ?? [] }
+  } catch {
+    return null
+  }
+}
+
 function errorText(e: unknown): string {
   return (e instanceof Error ? e.message : String(e)).replace(/^Error:\s*/, '')
 }
@@ -201,6 +230,9 @@ export async function runBox(
 
   const steps: BoxStep[] = []
   let plan: BoxPlan | null = null
+  let notice = ''
+  const withNotice = (reply: string): string =>
+    notice && !reply.includes(notice.slice(0, 24)) ? `${reply}\n${notice}` : reply
   let result = await chat.sendMessage(message)
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
@@ -212,7 +244,7 @@ export async function runBox(
       } catch {
         /* blocked: the plain "didn't answer" */
       }
-      return { reply: text || NO_ANSWER, steps, plan, model: deps.model }
+      return { reply: withNotice(text || NO_ANSWER), steps, plan, model: deps.model }
     }
 
     const parts: unknown[] = []
@@ -238,6 +270,16 @@ export async function runBox(
             const made = await schedulePlan(deps, args)
             if (made) plan = made
           }
+          if (name === 'publish_plan') {
+            // "Connect YouTube first" or "Sign in again" always reaches the
+            // person, whatever the model makes of it.
+            const said = YOUTUBE_NOTICE.exec(text)
+            if (said) notice = said[0].trim()
+            else if (!out.isError) {
+              const made = await publishPlan(deps, args)
+              if (made) plan = made
+            }
+          }
         } catch (e) {
           dropPageMcp()
           text = `That did not work: ${errorText(e)}`
@@ -255,7 +297,7 @@ export async function runBox(
     }
     result = await chat.sendMessage(parts)
   }
-  return { reply: TOO_MANY_STEPS, steps, plan, model: deps.model }
+  return { reply: withNotice(TOO_MANY_STEPS), steps, plan, model: deps.model }
 }
 
 // ---- the real parts ----------------------------------------------------------------

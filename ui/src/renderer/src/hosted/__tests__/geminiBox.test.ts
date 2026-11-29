@@ -39,9 +39,20 @@ interface World {
 }
 
 /** `script` answers each sendMessage in turn. */
+/** The desktop's schedule_clips_plan, which the web demo no longer offers
+ *  (it posts to YouTube Shorts with publish_plan instead). */
+const SCHEDULE_TOOL: McpTool = {
+  name: 'schedule_clips_plan',
+  description: 'Plan a posting schedule.',
+  inputSchema: {
+    type: 'object',
+    properties: { video_id: { type: 'string' }, clip_ids: { type: 'array', items: { type: 'integer' } }, hashtags: { type: 'array', items: { type: 'string' } } }
+  }
+} as McpTool
+
 function world(
   script: ChatResultLike[],
-  opts: { toolText?: (name: string) => string; fail?: string; extraTools?: McpTool[] } = {}
+  opts: { toolText?: (name: string) => string; fail?: string; extraTools?: McpTool[]; planFails?: string } = {}
 ): World {
   const offered = [...(tools as McpTool[]), ...(opts.extraTools ?? [])]
   const w: World = { deps: undefined as unknown as BoxDeps, toolCalls: [], sentToModel: [], started: [], json: [] }
@@ -73,6 +84,10 @@ function world(
     json: async <T,>(path: string, init?: RequestInit): Promise<T> => {
       w.json.push({ path, body: init?.body ? JSON.parse(String(init.body)) : null })
       if (path.startsWith('/videos/')) return [{ id: 1, path: 'a.mp4' }, { id: 2, path: null }, { id: 3, path: 'c.mp4' }] as T
+      if (path === '/publish/plan') {
+        if (opts.planFails) throw new Error(opts.planFails)
+        return { items: [{ clip_id: 7, title: 'Best one', description: 'd', privacy: 'public', publish_at: null }], warnings: [] } as T
+      }
       return { provider: 'woopsocial', items: [{ clip_id: 1, title: 'A', description: '', privacy: 'public', publish_at: null }], warnings: [], platforms: ['youtube'], per_day: 5 } as T
     }
   }
@@ -103,10 +118,10 @@ test('the model calls tools until it can answer, as /agent/chat does', async () 
 })
 
 test('a schedule plan becomes the plan card, shaped as /agent/chat shapes it', async () => {
-  const w = world([
-    said('', [{ name: 'schedule_clips_plan', args: { video_id: 'v1', hashtags: ['gta6'] } }]),
-    said('Here is the plan.')
-  ])
+  const w = world(
+    [said('', [{ name: 'schedule_clips_plan', args: { video_id: 'v1', hashtags: ['gta6'] } }]), said('Here is the plan.')],
+    { extraTools: [SCHEDULE_TOOL] }
+  )
   const out = await runBox(w.deps, 'post my clips', [])
   assert.equal(out.plan?.items.length, 1)
   assert.equal(out.plan?.provider, 'woopsocial')
@@ -117,6 +132,65 @@ test('a schedule plan becomes the plan card, shaped as /agent/chat shapes it', a
       body: { clip_ids: [1, 3], platforms: ['youtube'], hashtags: ['gta6'], every_hours: 0, per_day: 5, gap_hours: 1 }
     }
   ])
+})
+
+test('the web demo offers YouTube posting, not the WoopSocial schedule', () => {
+  const names = (tools as McpTool[]).map((t) => t.name)
+  for (const name of ['youtube_status', 'publish_plan', 'publish_status']) assert.ok(names.includes(name), name)
+  for (const name of ['schedule_clips_plan', 'woopsocial_status', 'publish_plan_execute']) assert.ok(!names.includes(name), name)
+  assert.ok(HUMAN_ONLY.has('publish_plan_execute'))
+})
+
+test('a publish_plan result becomes the YouTube Shorts plan card', async () => {
+  const w = world([said('', [{ name: 'publish_plan', args: { clip_ids: [7] } }]), said('Here is the plan.')])
+  const out = await runBox(w.deps, 'post my best clip to YouTube Shorts', [])
+  assert.deepEqual(w.toolCalls, [{ name: 'publish_plan', args: { clip_ids: [7] } }])
+  // The card's items come from POST /publish/plan, public set explicitly.
+  assert.deepEqual(w.json, [{ path: '/publish/plan', body: { clip_ids: [7], privacy: 'public' } }])
+  assert.equal(out.plan?.items.length, 1)
+  assert.equal(out.plan?.items[0].clip_id, 7)
+  // No provider: the card takes the YouTube branch, never the WoopSocial one.
+  assert.equal(out.plan?.provider, undefined)
+  assert.deepEqual(out.plan?.warnings, [])
+  assert.equal(out.reply, 'Here is the plan.')
+})
+
+test('a publish_plan with no clips, or a refused one, makes no card', async () => {
+  const none = world([said('', [{ name: 'publish_plan', args: { clip_ids: [] } }]), said('Which clip?')])
+  assert.equal((await runBox(none.deps, 'post it', [])).plan, null)
+  assert.deepEqual(none.json, [])
+  const refused = world([said('', [{ name: 'publish_plan', args: { clip_ids: [7] } }]), said('Sorry.')], {
+    planFails: 'Not part of the web demo.'
+  })
+  assert.equal((await runBox(refused.deps, 'post it', [])).plan, null)
+})
+
+test('"Connect YouTube first" always reaches the person, and no card shows', async () => {
+  const words = 'Connect YouTube first: the owner runs deploy/youtube-connect.sh on the server.'
+  const w = world([said('', [{ name: 'publish_plan', args: { clip_ids: [7] } }]), said('I made a plan.')], {
+    toolText: (name) => (name === 'publish_plan' ? `That did not work: ${words}` : `${name} ok`)
+  })
+  const out = await runBox(w.deps, 'post it', [])
+  assert.equal(out.plan, null)
+  assert.deepEqual(w.json, [])
+  assert.equal(out.reply, `I made a plan.\n${words}`)
+  // Said once, when the model already said it.
+  const again = world([said('', [{ name: 'publish_plan', args: { clip_ids: [7] } }]), said(words)], {
+    toolText: () => words
+  })
+  assert.equal((await runBox(again.deps, 'post it', [])).reply, words)
+})
+
+test('publish_plan_execute is never the model: NEEDS_CLICK, and nothing uploads', async () => {
+  const w = world([
+    said('', [{ name: 'publish_plan_execute', args: { items: [{ clip_id: 7 }] } }]),
+    said('Press the button.')
+  ])
+  const out = await runBox(w.deps, 'upload it now', [])
+  assert.deepEqual(w.toolCalls, [])
+  assert.deepEqual(w.json, [])
+  assert.equal(out.steps[0].result, NEEDS_CLICK)
+  assert.ok(!w.started[0].declarations.some((d) => d.name === 'publish_plan_execute'))
 })
 
 test('posting tools get NEEDS_CLICK and never reach the engine', async () => {
