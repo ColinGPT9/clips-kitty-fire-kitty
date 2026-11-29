@@ -2,7 +2,7 @@
 
 Clips Kitty Fire Kitty is built on Clips Kitty, an existing open-source desktop app. The #BuildHybridAI rules allow an existing app if it is significantly updated and the entry says what was built in the submission window. This page says exactly that, from the git history.
 
-PR numbers link to pull requests in [ColinGPT9/clips-studio](https://github.com/ColinGPT9/clips-studio), where the work is reviewed. Clips Kitty Fire Kitty's repo is pushed from the branch these commits were made on, so it carries the same history and every commit id below is in it too. Those ids differ from the same commits on Clips Kitty's pull request branches, because this repo's author lines use the GitHub noreply address. (If a pull request is later squash-merged into Clips Kitty, its commit there gets a new id; the ids here stay the ones in Clips Kitty Fire Kitty's history.) Commits that only raise the README's star goal or add a README badge are left out.
+PR numbers link to pull requests in [ColinGPT9/clips-studio](https://github.com/ColinGPT9/clips-studio), where the work is reviewed. Clips Kitty Fire Kitty's repo is pushed from the branch these commits were made on, so it carries the same commits, and every commit id below is in it. The ids differ from the same commits in Clips Kitty's own repository, because this repo's author lines use the GitHub noreply address. (If a pull request is later squash-merged into Clips Kitty, its commit there gets a new id; the ids here stay the ones in Clips Kitty Fire Kitty's history.) Commits that only raise the README's star goal or add a README badge are left out.
 
 ## 1. Before Nov 11: the existing app
 

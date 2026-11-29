@@ -146,8 +146,9 @@ installer), adds:
                                          its [crypto] extra, which uses the
                                          cryptography package already listed
                                          in requirements.txt
-  Pillow                    MIT-CMU      draws the end card and thumbnail
-                                         pictures on the server
+  Pillow                    MIT-CMU      needed by the end card and thumbnail
+                                         code the engine loads (both are off
+                                         in the web demo)
 
 The Clips Kitty Fire Kitty mascot and brand images (docs/brand/clips-kitty-fire-kitty.png,
 ui/public-hosted/ and ui/src/renderer/src/hosted/brand/) were made for this project and
