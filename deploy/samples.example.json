@@ -1,15 +1,27 @@
 {
-  "_about": "Clips Kitty Fire Kitty samples. Copy to <data dir>/samples.json on the server and fill it in there. The real file names the CC BY creator for the on-screen credit, so it is never committed. file and transcript are paths under the data dir (or absolute). transcript is the sample's Whisper transcript, made once by an owner run, so a visitor's sample run skips transcription. seconds is the sample's length.",
+  "_about": "Clips Kitty Fire Kitty samples. Copy to <data dir>/samples.json on the server and fill it in there. The real file names the CC BY creator for the on-screen credit, so it is never committed. file and transcript are paths under the data dir (or absolute). transcript is the sample's transcript, made once by an owner run transcribed by Gemini through Firebase AI Logic (its source starts with browser/), so a visitor's sample run skips transcription. seconds is the sample's length. gaming_layout is the sample's saved layout (facecam on top, gameplay below), so a sample run needs no boxes placed.",
   "samples": [
     {
       "name": "gta6",
       "title": "GTA 6 sample",
       "file": "samples/gta6.mp4",
       "transcript": "samples/gta6.transcript.json",
-      "seconds": 660,
+      "seconds": 540,
       "credit_text": "Video by <creator>, CC BY",
       "credit_url": "https://www.youtube.com/watch?v=<id>",
-      "licence": "CC BY"
+      "licence": "CC BY",
+      "layout": "gaming",
+      "gaming_layout": {
+        "preset": "split",
+        "order": "cam_top",
+        "divider": 0.45,
+        "game_fit": "fill",
+        "game_align": "center",
+        "safe": "all",
+        "cam": [0.012, 0.66, 0.17, 0.34],
+        "panels": [],
+        "by": "user"
+      }
     }
   ]
 }

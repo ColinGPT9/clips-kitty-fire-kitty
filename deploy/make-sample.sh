@@ -6,9 +6,13 @@
 #   sudo bash deploy/make-sample.sh <video-id> "<credit text>" "<credit link>"
 #
 # First upload the sample file on the page in owner mode and let its run
-# finish: that run makes the transcript on this server, so a visitor's sample
-# run skips speech-to-text. This copies that video and its transcript into the
-# samples folder and writes samples.json. samples.json names the CC BY creator
+# finish: that run's speech is transcribed by Gemini through Firebase AI Logic
+# in the browser (the transcript's source starts with browser/), so a
+# visitor's sample run skips speech-to-text. This refuses any other
+# transcript, so one made by a local model can never become the sample's.
+# It copies that video and its transcript into the samples folder and writes
+# samples.json with the sample's saved layout (facecam on top, gameplay
+# below, checked on this video's frames). samples.json names the CC BY creator
 # for the page's credit line, so it lives only on the server, never in the
 # repo. The engine reads it on every request: no restart, runs keep going.
 set -euo pipefail
@@ -39,6 +43,18 @@ transcript="$DATA/transcripts/$id.json"
 [ -f "$video" ] || fail "there is no uploaded video $id (sudo bash deploy/public-example.sh lists the finished ones)"
 [ -f "$transcript" ] || fail "$id has no transcript yet; let its run on the page finish first"
 
+# Only a transcript Gemini made in the browser (source "browser/...").
+python3 - "$transcript" <<'CHECK' || fail "$id's transcript was not made by Gemini in the browser; run it again on the page"
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as fh:
+        source = json.load(fh).get("source")
+except (OSError, ValueError, AttributeError):
+    sys.exit("the transcript can't be read")
+if not (isinstance(source, str) and source.startswith("browser/")):
+    sys.exit("the transcript's source is not browser/")
+CHECK
+
 umask 077
 tmp="$(mktemp "$DATA/samples.json.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
@@ -63,6 +79,14 @@ entry = {
     "credit_text": credit_text,
     "credit_url": credit_url,
     "licence": "CC BY",
+    # This video's saved layout, checked on its frames: a sample run needs no
+    # boxes placed and no model looks for the webcam.
+    "layout": "gaming",
+    "gaming_layout": {
+        "preset": "split", "order": "cam_top", "divider": 0.45, "game_fit": "fill",
+        "game_align": "center", "safe": "all", "cam": [0.012, 0.66, 0.17, 0.34],
+        "panels": [], "by": "user",
+    },
 }
 with open(out, "w", encoding="utf-8") as fh:
     json.dump({"samples": [entry]}, fh, indent=2, ensure_ascii=False)
