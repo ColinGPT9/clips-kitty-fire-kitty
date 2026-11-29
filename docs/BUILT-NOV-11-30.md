@@ -76,7 +76,9 @@ Everything below is new in this repo and sits behind the hosted switch (`CLIPS_K
 - **The hybrid runner in the page** (`ui/src/renderer/src/hosted/hybrid.ts`, `schema.ts`, `bridgeLoop.ts`): Firebase AI Logic with Gemini Nano on the device first when the prompt fits, cloud Gemini otherwise, our own cloud retry when the device call fails, and a badge for where each answer ran.
 - **AI Chat on the web** (`geminiBox.ts`, `mcpClient.ts`, `lib/chatTransport.ts`, `hosted/mcp_http.py`): cloud Gemini function calling over Clips Kitty's own MCP server, reached over HTTP.
 - **App Check on every engine request** (`hosted/appcheck.py`), checked with Google's public keys, and signed per-visitor media links.
-- **Visitor isolation, uploads and the sample, limits, 24-hour clean-up, owner-only posting** (`hosted/`).
+- **Speech to text with Gemini** (`transcription/browser.py`, `hosted/bridge.py`, `ui/src/renderer/src/hosted/hybrid.ts`): the video's sound goes to the page in parts, and cloud Gemini turns it into text through Firebase AI Logic. The server runs no AI model: in hosted mode every local model loader refuses to run (`core/local_models.py`).
+- **The gaming layout picker on the web page** (`ui/src/renderer/src/hosted/LayoutStep.tsx`, `ui/src/renderer/src/components/GamingLayoutEditor.tsx`, `gaming/run.py`, `hosted/inputs.py`): the visitor places the facecam and game boxes on frames of their own video, and the render stacks them.
+- **Visitor isolation, uploads, limits, 24-hour clean-up, owner-only posting** (`hosted/`).
 - **The web page** (`ui/vite.hosted.config.mts`, `ui/src/renderer/hosted.html`, `ui/src/renderer/src/hosted/`), with the Clips Kitty Fire Kitty name, theme and mascot.
 - **Hosting** (`firebase.json`, `deploy/`): Firebase Hosting for the page; the Lightsail setup script, Caddy for HTTPS, and the systemd unit with the engine's own system user.
 - **Docs**: this page, [docs/HYBRID.md](HYBRID.md), [docs/HOSTED-SETUP.md](HOSTED-SETUP.md).
@@ -87,4 +89,6 @@ The commit list for this part is added at the submission tag (`buildhybridai-202
 git log --reverse c0eed694..buildhybridai-2026
 ```
 
-Every generative AI decision in the hosted version is made by Gemini through Firebase AI Logic. The server runs only the desktop app's perception models, which measure the video and generate nothing: Whisper (speech to text, with the Silero voice detector inside it), YOLOv8 (where people are), OpenCV's face detector (to refine the crop), TalkNet (who is talking), PANNs (sounds such as laughter and cheering), RapidOCR (on-screen game text), and, only when the second speaker's caption colour is on, pyannote segmentation-3.0 and WeSpeaker ResNet34 (which voice is speaking).
+Every AI step in the hosted version, speech to text included, is made by Gemini through Firebase AI Logic. The server runs no AI model and holds no model file: the facecam and game areas come from the boxes the visitor places, and FFmpeg cuts and renders.
+
+Until Nov 28, the hosted server ran the desktop app's perception models (Whisper, YOLOv8, TalkNet, PANNs and RapidOCR among them). On Nov 28 they were replaced: speech to text moved to Gemini, the layout moved to the visitor's boxes, and those models were turned off in hosted mode.
