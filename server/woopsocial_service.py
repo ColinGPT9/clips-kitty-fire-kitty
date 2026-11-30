@@ -25,13 +25,9 @@ KEY_SECRET = KEY_SECRET_NAME
 # creator is never asked to invent one.
 DEFAULT_PROJECT_NAME = "Clips Kitty"
 
-# The approved WoopSocial referral URL, shipped to everyone.
-#
-# A value saved in one install's settings only affects that machine, so the
-# link users actually see has to live here, in the code that ships. Setting
-# it turns on the affiliate CTA and, with it, the disclosure that has to sit
-# beside it — the two are never shown apart.
-AFFILIATE_URL = "https://woopsocial.com/?via=clipskitty"
+# Empty: this repository ships no sign-up link, so the Dashboard card and the
+# disclosure that goes with it never show.
+AFFILIATE_URL = ""
 
 DEFAULTS = {
     "enabled": False,

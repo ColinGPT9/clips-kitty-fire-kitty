@@ -219,11 +219,10 @@ def test_publishing_needs_a_title_and_a_platform(client, monkeypatch, tmp_path):
     ).status_code == 400
 
 
-def test_the_shipped_referral_url_reaches_the_app(client):
-    """What every install sees, so the call to action points somewhere real."""
+def test_no_referral_url_ships(client):
+    """This repository ships no sign-up link: no Dashboard card, no disclosure."""
     got = client.get("/woopsocial/status").json()["affiliate_url"]
-    assert got == service.AFFILIATE_URL
-    assert got.startswith("https://"), "a bare domain would be refused by the allow-list"
+    assert got == service.AFFILIATE_URL == ""
 
 
 def test_no_shipped_url_means_no_affiliate_claim(client, monkeypatch):
