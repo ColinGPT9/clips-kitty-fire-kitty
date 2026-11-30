@@ -188,7 +188,7 @@ def main() -> int:
     p_channels = sub.add_parser("channels", help="Manage monitored channels")
     ch_sub = p_channels.add_subparsers(dest="channels_command", required=True)
     p_ch_add = ch_sub.add_parser("add", help="Add a channel by @handle, URL, or ID")
-    p_ch_add.add_argument("channel", help="e.g. @MrBeast, a channel URL, or UC... id")
+    p_ch_add.add_argument("channel", help="e.g. @YourHandle, a channel URL, or UC... id")
     ch_sub.add_parser("list", help="List monitored channels")
     p_ch_rm = ch_sub.add_parser("remove", help="Stop monitoring a channel")
     p_ch_rm.add_argument("channel", help="Channel ID, @handle, or URL")

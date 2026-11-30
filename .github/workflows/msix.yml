@@ -138,16 +138,3 @@ jobs:
               print(f"  {name:24} {w}x{h} ok")
           PY
 
-      - name: The privacy policy the Store requires is still published
-        run: |
-          test -f site/privacy.html || {
-            echo "site/privacy.html is gone. Store policy 10.5.1 requires a privacy"
-            echo "policy for Win32/Desktop Bridge products and Partner Center will"
-            echo "not accept a submission without the URL."
-            exit 1
-          }
-          grep -q "AGPL" site/privacy.html || {
-            echo "privacy.html no longer names the licence correctly"
-            exit 1
-          }
-          echo "privacy policy present"

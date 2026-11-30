@@ -68,6 +68,8 @@ The hosted page (Clips Kitty Fire Kitty) does not offer the HyperFrames animatio
 | Nov 17 | 48daccec | Make the GIF's setup guide button easier to see |
 | Nov 17 | 7d4e9e53 | Reduce the size of the setup guide button |
 
+These pictures and the gaming page live in Clips Kitty's own repository, [ColinGPT9/clips-studio](https://github.com/ColinGPT9/clips-studio). This repository's README is Clips Kitty Fire Kitty's own and does not carry them.
+
 ## 3. Built Nov 11 to 30 in Clips Kitty Fire Kitty only
 
 Everything below is new in this repo and sits behind the hosted switch (`CLIPS_KITTY_HOSTED=1` for the engine, the hosted build for the page). The desktop app is unchanged. How it works is in [docs/HYBRID.md](HYBRID.md).

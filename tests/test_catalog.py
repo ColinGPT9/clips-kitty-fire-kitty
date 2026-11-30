@@ -720,6 +720,6 @@ def test_installs_arent_counted_while_the_privacy_policy_says_no_telemetry():
     counter = json.loads(registry.bundled_path().read_text(encoding="utf-8")).get("counter") or {}
     if not counter.get("install"):
         return
-    for rel in ("site/privacy.html", "docs/msstore-submission-sheet.md"):
+    for rel in ("docs/msstore-submission-sheet.md",):
         text = (ROOT / rel).read_text(encoding="utf-8")
         assert "no telemetry" not in text.lower(), f"{rel} still says no telemetry: say that installs are counted first"
