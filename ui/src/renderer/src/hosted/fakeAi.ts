@@ -139,7 +139,7 @@ export function fakeStartChat(opts: {
         }
         if (/animation|hyperframes/.test(text)) {
           intent = ''
-          return reply('The web demo has no animations. They are in the Clips Kitty desktop app.')
+          return reply('The web demo has no animations.')
         }
         if (/sample|make shorts|clip/.test(text) && can.has('queue_video')) {
           intent = 'sample'

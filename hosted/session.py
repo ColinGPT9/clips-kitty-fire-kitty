@@ -24,8 +24,8 @@ router = APIRouter()
 HOSTED_NOTE = (
     "This is Clips Kitty Fire Kitty, the web version of Clips Kitty (built on Clips Kitty for #BuildHybridAI). Videos come from the sample or an upload: "
     "pass url 'sample:<name>' or 'upload:<video_id>' to queue_video. Do not pass branding; "
-    "there is no branding in the web demo. The web demo has no animations (they are in the "
-    "Clips Kitty desktop app). Posting goes straight to YouTube Shorts through YouTube's own "
+    "there is no branding in the web demo. The web demo has no animations. "
+    "Posting goes straight to YouTube Shorts through YouTube's own "
     "API (the YouTube Data API v3): call publish_plan with the clip ids; the page shows the plan "
     "card, and only the app owner's click on it uploads each one, public. You never upload. "
     "The web version makes gaming Shorts only. Runs you queue have no layout boxes: for their own "

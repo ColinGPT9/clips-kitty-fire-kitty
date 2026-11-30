@@ -91,7 +91,7 @@ export const chatApi: typeof api = { ...api, agentStatus: status, agentModels: m
 /** The words on the plan card when this visitor can't post (hosted, not the
  *  owner). In English; the panel passes them through t(). */
 export const OWNER_ONLY_NOTE =
-  "Posting is on only for the app's owner in this demo. In the desktop app this button posts to your accounts."
+  "Posting is on only for the app's owner in this demo."
 
 const noSubscribe = (): (() => void) => () => undefined
 const yes = (): boolean => true

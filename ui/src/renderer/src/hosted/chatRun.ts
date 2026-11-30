@@ -8,7 +8,7 @@
  *
  *  The dock (components/Assistant.tsx, behind hostedChat) hands the file to
  *  the page through this module, and the page writes short status lines back
- *  into the conversation (lib/assistantChat). The desktop app never imports
+ *  into the conversation (lib/assistantChat). The desktop app never runs
  *  it. No React here, so the tests run it under plain Node. */
 import { chatState, updateChat } from '../lib/assistantChat'
 

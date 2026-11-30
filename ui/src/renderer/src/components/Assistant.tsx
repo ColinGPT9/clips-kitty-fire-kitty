@@ -79,6 +79,7 @@ export default function Assistant({
   // Make Shorts upload flow (hosted/chatRun.ts). Never set on the desktop.
   const [attached, setAttached] = useState<File | null>(null)
   const videoInput = useRef<HTMLInputElement>(null)
+  const attachButton = useRef<HTMLButtonElement>(null)
   // On the web only the owner may post; the card says so (lib/chatTransport).
   const owner = usePosting()
   // On the web the owner's YouTube plan card first asks whether YouTube is
@@ -608,7 +609,10 @@ export default function Assistant({
               type="button"
               className="rounded-full px-1.5 text-muted hover:text-ink"
               aria-label={t('Remove the attached video')}
-              onClick={() => setAttached(null)}
+              onClick={() => {
+                setAttached(null)
+                attachButton.current?.focus()
+              }}
             >
               ×
             </button>
@@ -620,6 +624,7 @@ export default function Assistant({
         {hostedChat && (
           <>
             <button
+              ref={attachButton}
               type="button"
               className="btn-ghost !px-2 !py-1 shrink-0"
               aria-label={t('Attach a video')}

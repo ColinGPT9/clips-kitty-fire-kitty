@@ -297,7 +297,9 @@ export default function HostedApp(): JSX.Element {
         flow,
         'done',
         minutes === null
-          ? t('Made {n} Shorts from your video.').replace('{n}', String(count))
+          ? count === 1
+            ? t('Made 1 Short from your video.')
+            : t('Made {n} Shorts from your video.').replace('{n}', String(count))
           : madeLine(count, minutes)
       )
     },
@@ -345,7 +347,8 @@ export default function HostedApp(): JSX.Element {
             const list = await loadClips(videoId)
             if (gone) return
             setClips(list)
-            void reportChatRef.current.done(j.id, videoId, list.length)
+            // Only clips with a rendered file count (a clip whose render failed has no path).
+            void reportChatRef.current.done(j.id, videoId, list.filter((c) => !!c.path).length)
             return
           }
           if (!ACTIVE.has(j.status)) {
@@ -437,6 +440,11 @@ export default function HostedApp(): JSX.Element {
     const refuse = (message: string): void => {
       setStartError(message)
       chatSay(flow, 'upload', message)
+    }
+    // The engine takes these four (hosted/inputs.py UPLOAD_SUFFIXES): say so before uploading.
+    if (!/\.(mp4|mov|webm|mkv)$/i.test(file.name)) {
+      refuse(t('Upload an MP4, MOV, WebM or MKV file.'))
+      return
     }
     const maxMb = session?.maxUploadMb ?? DEFAULT_MAX_MB
     const maxMin = session?.maxUploadMinutes ?? DEFAULT_MAX_MIN

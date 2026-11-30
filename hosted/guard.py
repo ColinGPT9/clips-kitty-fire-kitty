@@ -54,8 +54,7 @@ from urllib.parse import parse_qs
 from hosted import RUNTIME, limits, owner, visitors
 
 NOT_HERE = "Not part of the web demo."
-OWNER_ONLY = ("Posting is on only for the app's owner in this demo. "
-              "In the desktop app this button posts to your accounts.")
+OWNER_ONLY = "Posting is on only for the app's owner in this demo."
 BODY_MAX = 1024 * 1024
 # Every other request's body (POST /mcp, /hosted/run, /hosted/owner, a prompt's
 # answer): read here with this cap, so none can fill the engine's memory. Only
