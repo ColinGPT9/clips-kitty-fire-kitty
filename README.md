@@ -14,6 +14,10 @@ For small creators who post their gameplay on YouTube, with no editing team and 
 
 ### See it work
 
+<p align="center"><a href="https://youtu.be/PQGluNjynDI"><img src="docs/media/demo-video.gif" alt="The opening of the demo video: a vertical Short made from a gameplay recording plays beside the What Gemini did list, where most rows say On your device and a few say Cloud. An orange badge says Watch the demo video (2:53)." width="760"></a></p>
+
+Click the GIF to watch the demo video on YouTube (2:53).
+
 <p align="center"><img src="docs/media/ai-chat-make-shorts.gif" alt="In the AI Chat panel someone types &quot;Clip this video, the robberies&quot;, attaches an MP4 with the paperclip and sends it. The layout picker opens on a gameplay frame, the Webcam box goes on the facecam and the Game box round the gameplay, and Use this layout is clicked. AI Chat then shows the upload reaching 100% and says the run started." width="760"></p>
 
 Ask AI Chat to clip your gameplay recording, attach the MP4 with the paperclip, place the Webcam and Game boxes, and the run starts when the upload finishes (waits sped up).
