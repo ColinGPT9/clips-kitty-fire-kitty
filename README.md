@@ -6,9 +6,9 @@
 
 **Your gameplay recordings into YouTube Shorts, in Chrome. The server runs no AI: your tab answers every AI step with Gemini Nano on your computer when the prompt fits, and with cloud Gemini when it doesn't.**
 
-For small creators who post their gameplay on YouTube: no install, no account, 0 usage fees. The web version of [Clips Kitty](https://github.com/ColinGPT9/clips-studio), the open-source desktop app with about 29,000 downloads.
+For small creators who post their gameplay on YouTube, with no editing team and no subscription: no install, no account, 0 usage fees and no credits that run out. By the creator of [Clips Kitty](https://github.com/ColinGPT9/clips-studio), the open-source desktop app with about 29,000 downloads; this is its web version.
 
-**Try it in Chrome: [clips-kitty-fire-kitty.web.app](https://clips-kitty-fire-kitty.web.app)** · Built for #BuildHybridAI 2026
+**Try it in Chrome: [clips-kitty-fire-kitty.web.app](https://clips-kitty-fire-kitty.web.app)** · **[Watch the demo video (3 min)](https://youtu.be/PQGluNjynDI)** · Built for #BuildHybridAI 2026
 
 </div>
 
@@ -55,6 +55,7 @@ Each answer shows **On your device** or **Cloud**, and why when it went to the c
 <p align="center"><img src="docs/media/hybrid-diagram.png" alt="Diagram: the visitor's Chrome tab, on Firebase Hosting, runs every AI step through Firebase AI Logic: Gemini Nano on the device for the request, picking, ranking and titles, or cloud Gemini when Nano can't (speech, AI Chat's tools, big or slow prompts), with App Check guarding every request. The Clips Kitty engine on the server sends each prompt or piece of audio to the tab and gets the answer back; it runs FFmpeg, the MCP server and the YouTube Data API upload on the owner's click, and holds no AI model." width="760"></p>
 
 - **Where Firebase AI Logic is called.** [`ui/src/renderer/src/hosted/firebase.ts`](ui/src/renderer/src/hosted/firebase.ts) imports `getAI` from `firebase/ai` (line 12) and starts App Check (reCAPTCHA Enterprise) and `getAI(app, { backend: new GoogleAIBackend() })` (lines 108-112). [`hybrid.ts`](ui/src/renderer/src/hosted/hybrid.ts) makes the `PREFER_ON_DEVICE` (Gemini Nano) and `ONLY_IN_CLOUD` models (lines 483-494) and calls `generateContent` for every engine prompt (lines 298, 361 and 363; `runPrompt`, called from [`bridgeLoop.ts`](ui/src/renderer/src/hosted/bridgeLoop.ts) lines 136 and 177). [`geminiBox.ts`](ui/src/renderer/src/hosted/geminiBox.ts) runs AI Chat's cloud function calling (lines 216-300 and 328-338). The server runs no model: [`llm/browser_bridge.py`](llm/browser_bridge.py) hands each prompt the pipeline makes to the visitor's page, `deploy/hosted-settings.yaml` sets `model: browser/gemini`, and in this web version the engine refuses to load any local model ([core/local_models.py](core/local_models.py)). The other model backends under `llm/` (Ollama, OpenRouter, ChatGPT sign-in) belong to the desktop app and are never reached here.
+- **What it costs.** 0 usage fees and no credits that run out: the only cost is your own hosting, because everyone hosts their own copy ([docs/HOSTED-SETUP.md](docs/HOSTED-SETUP.md)). Firebase Hosting serves the page at no cost on the free Spark plan. The engine runs no AI model and needs no graphics card, so one small server is enough (2 shared CPU cores and 4 GB of memory; on Google Cloud that is a Compute Engine e2-medium at about $24.50 a month on demand), and that doesn't run out like credits. Cloud Gemini (speech and AI Chat) runs on Firebase AI Logic's no-cost tier within its daily limits; heavier use moves to pay as you go. The public link is a demo for judging, with fair-use limits.
 - **New since Nov 11:** [docs/BUILT-NOV-11-30.md](docs/BUILT-NOV-11-30.md). **Host your own:** [docs/HOSTED-SETUP.md](docs/HOSTED-SETUP.md).
 - **Licence and source.** AGPL-3.0, like Clips Kitty ([LICENSE](LICENSE), [NOTICE](NOTICE)). The page links to the exact version it runs.
 
