@@ -388,7 +388,9 @@ export default function GamingLayoutEditor({
   // spot across the video. Only a suggestion: it is drawn for you to check.
   useEffect(() => {
     if (noEngine) {
-      if (context === 'video') setNote(t('Drag the Webcam box onto the streamer’s camera and the Game box round the gameplay.'))
+      // Only the web page's picker (hosted/LayoutStep) runs with noEngine, and
+      // that page speaks of gameplay recordings with a facecam, not streams.
+      if (context === 'video') setNote(t('Drag the Webcam box onto the facecam and the Game box round the gameplay.'))
       return
     }
     if ('clipId' in source) {

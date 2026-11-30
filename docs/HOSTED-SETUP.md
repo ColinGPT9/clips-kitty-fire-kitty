@@ -122,7 +122,7 @@ When a builder asks for it.
 4. The order matters: if enforcement is on before the debug token is added, the agents' tests are refused.
 
 ### 10. The sample and the finished example (about 15 minutes, mostly waiting)
-After step 7, once the page is online. Without this, **Use the GTA 6 sample** answers that the sample is not on the server yet, and the finished example stays hidden.
+After step 7, once the page is online. Without this, **Try a sample gameplay recording** answers that the sample is not on the server yet, and the finished example stays hidden.
 1. On the page, click **Owner** at the bottom and type your passphrase.
 2. Click **Upload a video** and pick `gta6_sample.mp4`, the sample file the agent made (a 9-minute GTA 6 cut under CC BY). In the layout picker, drag **Webcam** onto the facecam and **Game** round the gameplay, then click **Use this layout**. Keep the tab open until its clips show: the tab sends the speech to Gemini.
 3. In the SSH window, type:

@@ -623,7 +623,7 @@ export default function HostedApp(): JSX.Element {
                   {t('Clips Kitty Fire Kitty turns a long video into Shorts with Gemini, on your own computer when it can.')}
                 </p>
                 <p className="mt-1 text-sm text-muted/90">
-                  {t('Made for gaming videos with a facecam, like a GTA 6 stream.')}
+                  {t('Made for gameplay recordings with a facecam.')}
                 </p>
                 <p className="mt-1 text-sm text-muted/90">
                   {t('Made with Clips Kitty. No install, no account.')}
@@ -710,9 +710,9 @@ export default function HostedApp(): JSX.Element {
                       onClick={() => sample && runSample(sample)}
                       title={sample?.title || undefined}
                     >
-                      {t('Use the GTA 6 sample')}
+                      {t('Try a sample gameplay recording')}
                     </button>
-                    {sample && <span className="text-xs text-muted">{t('Facecam on top, gameplay below')}</span>}
+                    {sample && <span className="text-xs text-muted">{t('9 minutes of GTA 6 gameplay with a facecam')}</span>}
                   </div>
                   <input
                     ref={fileInput}
@@ -837,7 +837,7 @@ export default function HostedApp(): JSX.Element {
                       {t('The finished example')}
                     </h2>
                     <p className="text-sm text-muted">
-                      {t('Shorts that Clips Kitty Fire Kitty already made from the GTA 6 sample. Open them right away, no waiting.')}
+                      {t('Shorts that Clips Kitty Fire Kitty already made from the sample gameplay recording. Open them right away, no waiting.')}
                     </p>
                   </div>
                   <button
