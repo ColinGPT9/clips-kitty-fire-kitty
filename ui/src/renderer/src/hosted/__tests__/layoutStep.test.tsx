@@ -311,6 +311,15 @@ const button = (root: FakeElement, text: string): FakeElement => {
   assert.ok(b, `a "${text}" button`)
   return b
 }
+/** The preview's platform: the picker's select value and the chosen option's text. */
+function preview(root: FakeElement): { value: string; text: string } {
+  const sel = all(root, (e) => e.tagName === 'SELECT' && e.getAttribute('aria-label') === 'Platform whose UI to show')[0]
+  assert.ok(sel, 'the preview select')
+  const value = (props(sel) as unknown as { value: string }).value
+  const option = all(sel, (e) => e.tagName === 'OPTION' && e.value === value)[0]
+  assert.ok(option, `an option for "${value}"`)
+  return { value, text: option.textContent.trim() }
+}
 /** The picker's main frame, made to "load" as a 1920x1080 still. */
 async function loadFrame(root: FakeElement): Promise<FakeElement> {
   const img = all(root, (e) => e.tagName === 'IMG' && e.getAttribute('alt') === 'A frame of the video')[0]
@@ -378,6 +387,7 @@ test('layout step: Use this layout gives by "user" and a cam box; Cancel gives n
     })
   )
   await loadFrame(root)
+  assert.deepEqual(preview(root), { value: 'shorts', text: 'YouTube Shorts preview' }, 'the web picker starts on YouTube Shorts')
   await act(() => props(button(root, 'Cancel')).onClick())
   assert.deepEqual([done.length, closed], [0, 1], 'closing is not choosing')
   await act(() => props(button(root, 'Use this layout')).onClick())
@@ -386,6 +396,7 @@ test('layout step: Use this layout gives by "user" and a cam box; Cancel gives n
   assert.equal(s.by, 'user')
   assert.equal(s.preset, 'split')
   assert.equal(s.order, 'cam_top')
+  assert.equal(s.safe, 'shorts', "the run keeps clear of YouTube Shorts' buttons and caption")
   assert.ok(Array.isArray(s.cam) && (s.cam as number[]).length === 4, 'a cam box')
   await unmount()
 })
@@ -432,6 +443,7 @@ test('layout step: without the new props the picker calls the engine as before',
     )
     const main = await loadFrame(root)
     assert.equal(main.getAttribute('src'), 'https://engine.test/sources/frame?at=0.3')
+    assert.equal(preview(root).value, 'tiktok', "the desktop picker keeps its own default preview")
     assert.equal(spy.calls.layoutPeople, 1)
     assert.equal(spy.calls.layoutSuggest, 1)
     assert.ok(spy.calls.layoutFrameUrl >= 6, 'the frame and the five stills')

@@ -232,8 +232,7 @@ archive timestamp links, EventSub subscription and incoming chat delivery.
 Releasing the desktop consumer preserved the nomination collector, and stopping
 collection closed the listener. The channel was offline: live stream transitions,
 nomination-to-recording clock alignment, native clip creation, token refresh,
-revocation and social delivery remain unverified by that session. See the
-[test log](hackathon/TEST_LOG.md) for the source snapshot and evidence limits.
+revocation and social delivery remain unverified by that session.
 
 Official provider references:
 

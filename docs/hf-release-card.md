@@ -29,7 +29,7 @@ Paste a Twitch, Kick or YouTube link and it finds the best moments, crops them
 to 9:16 with the speaker kept in frame, burns in word-synced captions and writes
 the titles. It is an open-source alternative to cloud clipping tools: nothing is
 uploaded, so there is no subscription, no watermark and no cap on how many clips
-you make. [Full comparison with Opus Clip](https://colingpt9.github.io/clips-studio/opus-clip-alternative.html).
+you make.
 
 **This repository is not a model.** It holds the installer payload.
 

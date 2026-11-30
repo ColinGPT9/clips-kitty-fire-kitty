@@ -3,7 +3,7 @@
   "samples": [
     {
       "name": "gta6",
-      "title": "GTA 6 sample",
+      "title": "Sample gameplay recording (GTA 6)",
       "file": "samples/gta6.mp4",
       "transcript": "samples/gta6.transcript.json",
       "seconds": 540,

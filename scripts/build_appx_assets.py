@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "site" / "assets" / "mascot.png"
+SOURCE = ROOT / "docs" / "brand" / "mascot.png"
 DEST = ROOT / "ui" / "build" / "appx"
 STORE_ART = ROOT / "docs" / "store-art"
 
@@ -167,7 +167,7 @@ def main() -> int:
 
     print(
         f"\nWrote {len(STORE_SIZES)} files. Upload these on the Store listings page\n"
-        "in Partner Center — 1:1 box art is required, 2:3 poster art is what the\n"
+        "in Partner Center: 1:1 box art is required, 2:3 poster art is what the\n"
         "Store shows in most browsing surfaces."
     )
     return 0

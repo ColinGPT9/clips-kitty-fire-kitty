@@ -93,11 +93,12 @@ def test_the_page_says_made_with_clips_kitty_and_invites_no_download():
     assert "Made with Clips Kitty" in HOSTED_HTML
 
 
-def test_readme_top_part_says_made_with_clips_kitty():
+def test_readme_says_it_is_the_web_version_of_clips_kitty():
     top = README[:README.index("\n---\n")]
-    assert "Made with Clips Kitty** (the open-source app, github.com/ColinGPT9/clips-studio)" in top
+    assert "The web version of [Clips Kitty](https://github.com/ColinGPT9/clips-studio)" in top
+    # The whole README is Clips Kitty Fire Kitty's: no download invite
+    # anywhere; the desktop app's guide and downloads stay in its own repository.
     for bad in DOWNLOAD_INVITES:
-        assert bad not in top, bad
-    # The desktop app's own documentation below keeps its Store link.
-    assert "apps.microsoft.com/detail/" in README[README.index("\n---\n"):]
-    assert "—" not in top
+        assert bad not in README, bad
+    assert "the desktop app's guide and downloads are in its own repository" in README[README.index("\n---\n"):]
+    assert "\u2014" not in README

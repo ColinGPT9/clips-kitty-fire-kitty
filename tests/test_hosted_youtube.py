@@ -808,7 +808,13 @@ def test_private_lock_wording_is_current_everywhere():
     stale = ("locks every video uploaded through it to private", "free API audit, YouTube locks",
              "free audit, YouTube locks", "has its uploads locked private", "had its upload locked to private",
              "has not passed its free compliance audit")
-    for rel in ("README.md", "KNOWN-ISSUES.md", "server/publisher.py", "core/state.py",
+    # The desktop app's posting guide lives in the Clips Kitty repository's
+    # README; this repository's README is Clips Kitty Fire Kitty's, which says
+    # none of the stale wording.
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    for words in stale:
+        assert words not in readme, ("README.md", words)
+    for rel in ("KNOWN-ISSUES.md", "server/publisher.py", "core/state.py",
                 "ui/src/renderer/src/components/YouTubeCard.tsx", "ui/src/renderer/src/components/YouTubePanel.tsx"):
         text = (ROOT / rel).read_text(encoding="utf-8")
         for words in stale:

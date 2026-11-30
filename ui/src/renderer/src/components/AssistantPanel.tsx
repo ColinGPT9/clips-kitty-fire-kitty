@@ -18,6 +18,7 @@ import {
   subscribePlace,
   togglePanel
 } from '../lib/assistantPanel'
+import { hostedChat } from '../lib/chatTransport'
 import { t } from '../lib/i18n'
 import Assistant from './Assistant'
 import { Close, Plus, Sparkle } from './icons'
@@ -35,6 +36,15 @@ export const AI_CHAT_ABOUT =
 /** The Close button's tooltip: where to get it back. */
 export const CLOSE_TIP =
   'Close. Open it again with the AI Chat button at the top right of every page, the AI Chat button in the sidebar, or Ctrl+Alt+I.'
+/** The same two on Clips Kitty Fire Kitty's web page (the hosted build,
+ *  VITE_HOSTED='1'): there AI Chat is cloud Gemini and only plans a post, and
+ *  the page has no sidebar, only the AI Chat button in its header. */
+export const WEB_AI_CHAT_ABOUT =
+  "AI Chat is Gemini in the cloud through Firebase AI Logic. It uses Clips Kitty's MCP server tools to find, make and retitle your clips and to plan posting them."
+export const WEB_CLOSE_TIP = 'Close. Open it again with the AI Chat button at the top of the page, or Ctrl+Alt+I.'
+/** The About and Close tooltips this build shows. */
+const ABOUT_TIP = hostedChat ? WEB_AI_CHAT_ABOUT : AI_CHAT_ABOUT
+const CLOSE_BUTTON_TIP = hostedChat ? WEB_CLOSE_TIP : CLOSE_TIP
 /** The New chat button's tooltip (VS Code's +), and what it says while a
  *  request is running and it has to wait. */
 export const NEW_CHAT_TIP =
@@ -57,7 +67,7 @@ export function PanelToggle({ className = '' }: { className?: string }): JSX.Ele
       aria-expanded={open}
       aria-controls={PANEL_ID}
       aria-label={open ? t('Hide AI Chat') : t('Show AI Chat')}
-      title={`${open ? t('Hide AI Chat (Ctrl+Alt+I)') : t('Show AI Chat (Ctrl+Alt+I)')}\n${t(AI_CHAT_ABOUT)}`}
+      title={`${open ? t('Hide AI Chat (Ctrl+Alt+I)') : t('Show AI Chat (Ctrl+Alt+I)')}\n${t(ABOUT_TIP)}`}
       className={`shrink-0 inline-flex items-center gap-1.5 h-7 px-2 rounded-md text-xs transition-colors ${
         open ? 'bg-accent/15 text-accent' : 'text-muted hover:text-ink hover:bg-raised'
       } ${className}`}
@@ -242,7 +252,7 @@ export default function AssistantPanel({ pageWhere }: { pageWhere: string }): JS
           }`}
         />
         <div className="shrink-0 flex items-center gap-2 px-3 py-2 bg-surface border-b border-raised/60">
-          <p className="flex items-center gap-2 flex-1 min-w-0" title={t(AI_CHAT_ABOUT)}>
+          <p className="flex items-center gap-2 flex-1 min-w-0" title={t(ABOUT_TIP)}>
             <Sparkle size={14} className="text-accent" />
             <span className="font-semibold text-sm truncate">{t(AI_CHAT)}</span>
           </p>
@@ -261,7 +271,7 @@ export default function AssistantPanel({ pageWhere }: { pageWhere: string }): JS
           </button>
           <button
             className="p-1 rounded text-muted hover:text-ink hover:bg-raised"
-            title={t(CLOSE_TIP)}
+            title={t(CLOSE_BUTTON_TIP)}
             aria-label={t('Close AI Chat')}
             data-panel-close
             onClick={() => setPanelMode('closed')}

@@ -79,7 +79,7 @@ def test_the_toggle_says_its_state_and_its_shortcut():
     assert "aria-expanded={open}" in toggle and "aria-controls={PANEL_ID}" in toggle
     assert "aria-label={open ? t('Hide AI Chat') : t('Show AI Chat')}" in toggle
     assert "t('Hide AI Chat (Ctrl+Alt+I)')" in toggle and "t('Show AI Chat (Ctrl+Alt+I)')" in toggle
-    assert "${t(AI_CHAT_ABOUT)}" in toggle
+    assert "${t(ABOUT_TIP)}" in toggle
     # Pressed look while it is open, in the app's colours.
     assert "open ? 'bg-accent/15 text-accent'" in toggle
     assert "<Sparkle size={15} />" in toggle and "{t(AI_CHAT)}" in toggle
@@ -90,9 +90,17 @@ def test_the_toggle_says_its_state_and_its_shortcut():
 
 def test_close_says_where_the_way_back_is():
     panel = _read("components/AssistantPanel.tsx")
-    assert "title={t(CLOSE_TIP)}" in panel
+    assert "title={t(CLOSE_BUTTON_TIP)}" in panel
+    assert "const CLOSE_BUTTON_TIP = hostedChat ? WEB_CLOSE_TIP : CLOSE_TIP" in panel
     tip = re.search(r"export const CLOSE_TIP =\s*'([^']*)'", panel).group(1)
     assert "top right of every page" in tip and "sidebar" in tip and "Ctrl+Alt+I" in tip
+    # The web page (Clips Kitty Fire Kitty) has no sidebar: its AI Chat
+    # button is in the page's header.
+    web = re.search(r"export const WEB_CLOSE_TIP =\s*'([^']*)'", panel).group(1)
+    assert web == "Close. Open it again with the AI Chat button at the top of the page, or Ctrl+Alt+I."
+    hosted_page = _read("hosted/HostedApp.tsx")
+    header = hosted_page[hosted_page.index("<header"):hosted_page.index("</header>")]
+    assert "<PanelToggle " in header and "<AssistantPanel " in hosted_page
     # No minimize strip any more (his click-through, 2026-11-26).
     assert "w-10 h-full" not in panel and "'minimized'" not in panel
 
@@ -225,11 +233,18 @@ def test_hovering_its_name_says_what_it_is():
                   "Ollama on this PC", "OpenRouter", "provider key",
                   "Claude and other AI apps can use the same MCP server"):
         assert words in about, words
-    assert about.count(". ") <= 2 and "—" not in about
-    # The sidebar button, the toggle and the header.
+    assert about.count(". ") <= 2 and "\u2014" not in about
+    # On the web page (Clips Kitty Fire Kitty) AI Chat is cloud Gemini and
+    # only plans a post: no Ollama, OpenRouter or provider key there.
+    web = re.search(r'export const WEB_AI_CHAT_ABOUT =\s*"([^"]*)"', panel).group(1)
+    assert web == ("AI Chat is Gemini in the cloud through Firebase AI Logic. It uses Clips Kitty's MCP server "
+                   "tools to find, make and retitle your clips and to plan posting them.")
+    assert "const ABOUT_TIP = hostedChat ? WEB_AI_CHAT_ABOUT : AI_CHAT_ABOUT" in panel
+    assert "import { hostedChat } from '../lib/chatTransport'" in panel
+    # The sidebar button (desktop only), the toggle and the header.
     assert "title={`${t(SHORTCUT_TIP)}\\n${t(AI_CHAT_ABOUT)}`}" in _read("App.tsx")
-    assert panel.count("${t(AI_CHAT_ABOUT)}") == 1
-    assert 'title={t(AI_CHAT_ABOUT)}' in panel
+    assert panel.count("${t(ABOUT_TIP)}") == 1
+    assert 'title={t(ABOUT_TIP)}' in panel
 
 
 def test_the_try_examples_show_hyperframes_and_shorts():

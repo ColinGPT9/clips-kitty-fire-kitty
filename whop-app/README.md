@@ -32,7 +32,7 @@ npm run dev      # starts Whop's dev proxy + next dev
 
 `npm run dev` runs behind `whop-proxy`, which replicates the production
 authentication and iframe behaviour. **The member and owner pages will not
-render outside it** — they call `verifyUserToken` and fail closed without a
+render outside it**: they call `verifyUserToken` and fail closed without a
 Whop-issued token. That is deliberate. `/discover` and `/` are static and
 work anywhere.
 
@@ -46,25 +46,24 @@ NEXT_PUBLIC_WHOP_APP_ID=app_xxxxx
 WHOP_API_KEY=xxxxx
 ```
 
-There is **no webhook secret**, because there is no webhook route — Clips
+There is **no webhook secret**, because there is no webhook route: Clips
 Kitty is free, so there are no payments to be notified about. The
 template's `/api/webhooks` handler was deleted rather than left as dead code
 that fails the build without a key nobody needs.
 
-`.env.development` is committed and holds **placeholders only**. Never put a
-real key in it — it is tracked in a public repo, and `WHOP_API_KEY` acts as
-your app.
+Never put a real key in a committed file: the repository is public, and
+`WHOP_API_KEY` acts as your app.
 
 `npm run build` needs `.env.local` to exist. `NEXT_PUBLIC_WHOP_APP_ID` is
 inlined into the browser bundle at build time, so it has to be set *before*
-the build, not after — the same is true of Vercel's environment variables.
+the build, not after, and the same is true of Vercel's environment variables.
 The build failing on a missing value is deliberate: shipping a placeholder
 would look fine until it reached a real community.
 
 ### Analytics
 
 `<Analytics />` from `@vercel/analytics` is in the layout. It records page
-views for this marketing page only — cookieless, no cross-site tracking, so
+views for this marketing page only: cookieless, no cross-site tracking, so
 no consent banner is required, and it sends nothing at all until **Web
 Analytics is switched on for the project** in the Vercel dashboard.
 
@@ -85,7 +84,7 @@ gets a failed install.
 
 ## Deploying
 
-Whop does not host anything — it stores a URL and renders it in an iframe.
+Whop does not host anything: it stores a URL and renders it in an iframe.
 Something has to serve the page, and that is Vercel's free tier here.
 
 ### Recommended: connect the GitHub repo
@@ -104,8 +103,8 @@ fails.
 
 Every push to `main` then redeploys automatically, so shipping a new
 `VERSION` is one commit. [`vercel.json`](vercel.json) carries an
-`ignoreCommand` that skips the build when nothing under `whop-app/` changed
-— without it, every commit to the Python engine, the docs or the website
+`ignoreCommand` that skips the build when nothing under `whop-app/` changed.
+Without it, every commit to the Python engine, the docs or the website
 would rebuild this app for no reason.
 
 ### Or deploy by hand
@@ -119,8 +118,8 @@ it from the right machine.
 
 Then in the Whop dashboard set the app's base URL to the deployment, and the
 view paths to `/experiences/[experienceId]` and `/dashboard/[companyId]`.
-Put both environment variables into Vercel's project settings — not into a
-committed file — and set them **before** the first production build.
+Put both environment variables into Vercel's project settings (not into a
+committed file) and set them **before** the first production build.
 
 ## Getting it in front of a community
 
@@ -129,8 +128,8 @@ committed file — and set them **before** the first production build.
 2. **Share the install link directly with a community owner.** This works
    without an App Store listing, and is the fastest route to a specific
    community.
-3. Submit to the App Store in parallel. It is free — Whop's marketplace fee
-   is 0% — and reviewed in a few days. The bar is that the app works end to
+3. Submit to the App Store in parallel. It is free (Whop's marketplace fee
+   is 0%) and reviewed in a few days. The bar is that the app works end to
    end in production without bugs.
 
 ## Editing the copy
@@ -141,7 +140,7 @@ they cannot disagree with each other.
 Two rules that matter more than they look:
 
 - **Requirements go above the download button.** 16 GB of RAM is not a
-  suggestion — on 8 GB the engine analyses an entire video and then fails at
+  suggestion: on 8 GB the engine analyses an entire video and then fails at
   the render stage, which reads as a crash rather than a limit. Someone who
   learns that after a 5 GB download files a bug; someone who reads it first
   does not.

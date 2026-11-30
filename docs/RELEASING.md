@@ -133,9 +133,9 @@ To ship something stable users must not be pulled onto, upload it as
 
 ### The website's download buttons name the version
 
-All nine "Download for Windows" buttons across `site/` link to
+All nine "Download for Windows" buttons across the website (`site/`, in the Clips Kitty repository) link to
 `releases/download/v<version>/ClipsStudio-Web-Setup-<version>.exe`, so **they
-have to be bumped with the version**. The CI website job checks that internal
+have to be bumped with the version**. Its CI website job checks that internal
 paths resolve; it cannot tell that an external GitHub URL now points at a
 release that does not exist.
 

@@ -5,7 +5,7 @@ page. Character limits are Microsoft's.
 
 Two rules this copy follows deliberately:
 
-- **No comparative claims.** Not "an OpusClip alternative", not "better than".
+- **No comparative claims.** Not "an alternative to" another app, not "better than".
   Store policy 11.2 covers third-party names, and a listing that leans on
   someone else's product reads as derivative even where it is permitted. The
   positioning is what Clips Kitty *is* (local, open source, yours) which is
@@ -231,7 +231,7 @@ use, and any channel name you have not cleared.
 
 ## Store logos
 
-- **1:1 box art: required.** 300x300 minimum. `site/assets/mascot.png` is
+- **1:1 box art: required.** 300x300 minimum. `docs/brand/mascot.png` is
   1024x1024 and works directly.
 - **2:3 poster art: recommended.** 720x1080. Needs making; the mascot centred
   on the app's dark background (`#0A1628`) is enough.

@@ -39,7 +39,7 @@ jobs:
         run: python -m compileall -q analysis connected_accounts core creator llm longform multilingual plugins publish sdk server sources sports stream_workflows transcription video video_editor main.py
 
       - name: Install what these checks need
-        # NOT requirements.txt — that pulls ~4 GB of PyTorch wheels to run a
+        # NOT requirements.txt: that pulls ~4 GB of PyTorch wheels to run a
         # syntax check. The tests are written to need nothing heavier.
         run: pip install --quiet pyyaml ruff pytest requests
 
@@ -49,7 +49,7 @@ jobs:
       - name: Tests
         # Deterministic logic only: catchphrase repetition, transcript
         # repair, path resolution, binary lookup, preflight. Nothing here
-        # needs a GPU, Ollama or real footage — see tests/README.md for what
+        # needs a GPU, Ollama or real footage; see tests/README.md for what
         # this deliberately cannot prove.
         #
         # On failure the summary is echoed as workflow annotations too, so a
@@ -78,7 +78,7 @@ jobs:
                   bad.append(f'{f}: {e}')
           prompts = list(pathlib.Path('config/prompts').glob('*.txt'))
           if not prompts:
-              bad.append('config/prompts is empty — scoring cannot run')
+              bad.append('config/prompts is empty: scoring cannot run')
           for p in prompts:
               if not p.read_text(encoding='utf-8').strip():
                   bad.append(f'{p} is empty')
@@ -209,7 +209,7 @@ jobs:
           echo "::error::This pull request edits vendored third-party code:"
           echo "$changed" | while read -r f; do echo "::error::  $f"; done
           echo ""
-          echo "third_party/ is copied verbatim from upstream and must stay that way —"
+          echo "third_party/ is copied verbatim from upstream and must stay that way:"
           echo "an edited copy is no longer the code that was audited and licensed, and"
           echo "cannot be re-fetched without working out which differences were meant."
           echo ""
@@ -217,64 +217,3 @@ jobs:
           echo "model. To upgrade the dependency, replace the files wholesale and say so"
           echo "in the pull request. See third_party/talknet/README.md."
           exit 1
-
-  website:
-    name: Website
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          # Full history: build_sitemap.py reads each page's lastmod from
-          # `git log`, and a shallow clone has only the tip commit, so every
-          # page comes back dated today. The generated sitemap then matches
-          # the committed one only on the day the site last changed — the
-          # check passed by coincidence and failed the rest of the time.
-          fetch-depth: 0
-
-      - name: Links and paths
-        # The site is published to GitHub Pages AND a Hugging Face Space. A
-        # project Pages site lives in a subdirectory while a Space serves from
-        # its root, so an absolute path works on one and breaks on the other.
-        run: |
-          python - <<'PY'
-          import pathlib, re, sys
-          site = pathlib.Path('site')
-          problems = []
-          for page in site.glob('*.html'):
-              html = page.read_text(encoding='utf-8')
-              for path in re.findall(r'(?:href|src)="([^"#][^"]*)"', html):
-                  if path.startswith(('http://', 'https://', 'mailto:', 'data:')):
-                      continue
-                  if path.startswith('/'):
-                      problems.append(f'{page.name}: absolute path "{path}" breaks on GitHub Pages')
-                  elif not (site / path.split('#')[0]).exists():
-                      problems.append(f'{page.name}: missing "{path}"')
-          print(f'checked {len(list(site.glob("*.html")))} pages')
-          if problems:
-              print('\n'.join(problems)); sys.exit(1)
-          PY
-
-      - name: External links open in a new tab
-        # The Space serves the site inside an iframe and GitHub replies
-        # X-Frame-Options: DENY, so a link without target="_blank" shows
-        # "refused to connect". Invisible on Pages, which has no frame.
-        run: |
-          python - <<'PY'
-          import pathlib, re, sys
-          bad = []
-          for page in pathlib.Path('site').glob('*.html'):
-              for tag in re.finditer(r'<a\b[^>]*href="https?://[^"]+"[^>]*>',
-                                     page.read_text(encoding='utf-8')):
-                  if 'target=' not in tag.group(0):
-                      bad.append(f'{page.name}: {tag.group(0)[:80]}')
-          if bad:
-              print('these break inside the Hugging Face Space:')
-              print('\n'.join(bad)); sys.exit(1)
-          print('all external links open in a new tab')
-          PY
-
-      - name: Sitemap is current
-        # A page missing from the sitemap never gets crawled, and a lastmod
-        # that never changes tells Google nothing has changed. Both fail
-        # silently, so the generator is the source of truth.
-        run: python scripts/build_sitemap.py --check

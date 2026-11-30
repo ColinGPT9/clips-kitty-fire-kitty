@@ -82,7 +82,12 @@ def _anchors(markdown: Path) -> set[str]:
 def _link_problems(name: str, targets: list[str]) -> list[str]:
     """Why each link would break outside this repository (on PyPI, or in a
     plugin's own repository): a relative link, or a link to this repository's
-    `main` that names no file, folder or heading in this checkout."""
+    `main` that names no file, folder or heading in this checkout.
+
+    A heading of the repository's front page (REPO#heading) is one of the
+    Clips Kitty repository's README; this checkout's README.md is
+    Clips Kitty Fire Kitty's, so those headings can't be checked here.
+    Files, folders and the headings of every other page still are."""
     problems = []
     for target in targets:
         if not target.startswith(("https://", "http://", "mailto:")):
@@ -97,7 +102,7 @@ def _link_problems(name: str, targets: list[str]) -> list[str]:
             problems.append(f"{name}: {target} names no folder {path} in this checkout")
         elif kind != "tree" and not where.is_file():
             problems.append(f"{name}: {target} names no file {path} in this checkout")
-        elif anchor and where.suffix == ".md" and anchor not in _anchors(where):
+        elif anchor and path and where.suffix == ".md" and anchor not in _anchors(where):
             problems.append(f"{name}: {target} names no heading #{anchor} in {where.relative_to(ROOT)}")
     return problems
 

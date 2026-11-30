@@ -1,6 +1,6 @@
 #!/bin/bash
 # Clips Kitty Fire Kitty: make an uploaded video the page's sample, the video
-# behind "Use the GTA 6 sample" (and AI Chat's sample:gta6).
+# behind "Try a sample gameplay recording" (and AI Chat's sample:gta6).
 # docs/HOSTED-SETUP.md step 10.
 #
 #   sudo bash deploy/make-sample.sh <video-id> "<credit text>" "<credit link>"
@@ -21,7 +21,7 @@ DATA=/var/lib/clips-kitty-fire-kitty
 DB="$DATA/state.db"
 ENGINE_USER=ckengine
 NAME=gta6
-TITLE="GTA 6 sample"
+TITLE="Sample gameplay recording (GTA 6)"
 
 fail() {
 	printf '\nNothing was changed: %s\n' "$*" >&2
@@ -100,4 +100,4 @@ chown "$ENGINE_USER:$ENGINE_USER" "$tmp"
 chmod 0600 "$tmp"
 mv -f "$tmp" "$DATA/samples.json"
 trap - EXIT
-echo "Saved. \"Use the GTA 6 sample\" now runs $id's video, credited as: $credit_text"
+echo "Saved. \"Try a sample gameplay recording\" now runs $id's video, credited as: $credit_text"

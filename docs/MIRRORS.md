@@ -4,10 +4,12 @@ Clips Kitty lives on GitHub, but people look for software in more than one
 place. These mirrors exist so the project can be found by someone who never
 visits GitHub, and so it survives any single platform.
 
-Everything below is automated by
-[`.github/workflows/mirror.yml`](../.github/workflows/mirror.yml), which runs on
+Everything below is automated by `.github/workflows/mirror.yml` in the
+[Clips Kitty repository](https://github.com/ColinGPT9/clips-studio), which runs on
 every push to `main`. **Each mirror is skipped unless its secrets exist**, so the
 workflow is harmless until you set one up, and starts working the moment you do.
+The website (`site/`) and the workflows that publish it are in that repository
+too; this one, Clips Kitty Fire Kitty's, does not carry them.
 
 | Mirror | What goes there | Secrets needed |
 |---|---|---|
@@ -63,7 +65,7 @@ The website is a different case. It costs one force-push and puts the project
 in front of people searching Hugging Face for local AI tools.
 
 If that changes, any git host works the same way: add a job to
-[`mirror.yml`](../.github/workflows/mirror.yml) modelled on the Hugging Face one,
+`mirror.yml` (in the Clips Kitty repository) modelled on the Hugging Face one,
 push `HEAD:main` with a token instead of pushing `site/`, and keep the "skip if
 the secret is missing" guard so the workflow stays harmless for anyone who forks
 this repo.

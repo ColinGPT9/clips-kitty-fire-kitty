@@ -19,8 +19,11 @@ export type Frames = Record<number, string>
  *  blurred background and no webcam. */
 export const BLURRED: GamingSettings = { preset: 'blurred', cam: null, by: 'user' }
 
-/** Where the picker starts: facecam on top, the game zoomed to fill below. */
-export const START: GamingSettings = { preset: 'split', order: 'cam_top', game_fit: 'fill' }
+/** Where the picker starts: facecam on top, the game zoomed to fill below,
+ *  on the YouTube Shorts preview, so the Short keeps clear of YouTube Shorts'
+ *  buttons and caption (gaming/layouts.json safe_zones.shorts). The desktop
+ *  picker's own default is unchanged. */
+export const START: GamingSettings = { preset: 'split', order: 'cam_top', game_fit: 'fill', safe: 'shorts' }
 
 export const NO_FRAMES_LINE = "Chrome can't show this file's frames, so the game fills the Short with no webcam."
 

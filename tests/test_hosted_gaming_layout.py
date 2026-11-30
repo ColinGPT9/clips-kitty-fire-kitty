@@ -55,6 +55,14 @@ def test_the_payload_carries_the_placed_layout_cleaned_and_by_the_user(hosted): 
                                         "order": "cam_top", "divider": 0.4, "game_fit": "fill"}
 
 
+def test_the_web_pickers_youtube_shorts_safe_zone_is_kept(hosted):  # noqa: F811
+    # The page's picker starts on the YouTube Shorts preview (hosted/LayoutStep.tsx START).
+    add_video(hosted, A, "local_aaaaaaaaaaaa")
+    r = run(hosted, "upload:local_aaaaaaaaaaaa", {"gaming_layout": {**PLACED, "safe": "shorts"}})
+    assert r.status_code == 200, r.text
+    assert payload_of(hosted, r.json()["job_id"])["gaming_layout"]["safe"] == "shorts"
+
+
 def test_no_webcam_placed_on_purpose_is_kept(hosted):  # noqa: F811
     add_video(hosted, A, "local_aaaaaaaaaaaa")
     r = run(hosted, "upload:local_aaaaaaaaaaaa", {"gaming_layout": {"preset": "fullscreen", "cam": None}})

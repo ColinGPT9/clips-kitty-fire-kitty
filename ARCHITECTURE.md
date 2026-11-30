@@ -82,7 +82,7 @@ Three things add network paths, and each is off until the user turns it on: **cl
 (the transcript, or the audio for cloud transcription, goes to the provider the user
 signed in to), **publishing** (finished clips go to the platforms, directly or through a
 publishing service) and **remote rendering** (one clip's stretch of video goes to the
-user's own render PC, [10.3](#103-remote-rendering)). Two plain file fetches run on their own, carry nothing about the user, and can each be switched off: the desktop app's update check and Clips Kitty's online list of pipelines (`plugins/registry.py` `ONLINE_URL`, once a day when the Marketplace opens or the app starts with a pipeline installed; `docs/platform/DECISIONS.md` D29).
+user's own render PC, [10.3](#103-remote-rendering)). Two plain file fetches run on their own, carry nothing about the user, and can each be switched off: the desktop app's update check and Clips Kitty's online list of pipelines (`plugins/registry.py` `ONLINE_URL`, once a day when the Marketplace opens or the app starts with a pipeline installed).
 
 ### End to end
 
@@ -266,7 +266,7 @@ clips-studio/
 │   └── publisher.py            # upload thread; *_service.py / *_api.py per provider
 ├── publish/                    # YouTube Data API, WoopSocial, Upload-Post; metadata, scheduling, quota
 ├── remote_render/              # a second PC renders clips: service, TLS gateway, worker, protocol
-├── third_party/talknet/        # vendored TalkNet-ASD — do not edit
+├── third_party/talknet/        # vendored TalkNet-ASD: do not edit
 ├── models/                     # TalkNet weights (pretrain_TalkSet.model), PANNs game sounds, the two voice models
 ├── ui/                         # ── desktop app ──
 │   ├── src/main/               # Electron main process
@@ -433,7 +433,7 @@ TRANSCRIPT:
 [244.1 - 247.9] dude no way he actually hit that
 ...
 EVENTS:
-[244s] AUDIO spike (99th pct, burst cluster — laughter/cheering likely)
+[244s] AUDIO spike (99th pct, burst cluster, laughter/cheering likely)
 [245s] SCENE CUT + high motion
 [251s] face zoom-in
 ```
@@ -999,7 +999,7 @@ model: gemma:7b          # an Ollama tag (local AI), or provider/model for cloud
 content_language: auto   # or force es / pt / hi / id / en …
 
 clips:
-  min_score: 55          # generous on purpose — creators pick what to post
+  min_score: 55          # generous on purpose: creators pick what to post
   max_clips_per_video: 0 # 0 = keep everything that clears the bar
   min_duration: 10
   max_duration: 60

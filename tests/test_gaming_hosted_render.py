@@ -75,15 +75,19 @@ def _size(path: Path) -> tuple:
     return probe_size(path)
 
 
-def test_the_placed_layout_renders_a_short_with_no_model(hosted_models, clip, tmp_path):
+# "shorts" is where the web page's picker starts (hosted/LayoutStep.tsx START).
+@pytest.mark.parametrize("safe", ["all", "shorts"])
+def test_the_placed_layout_renders_a_short_with_no_model(hosted_models, clip, tmp_path, safe):
     from gaming import run
 
-    g = run.prepare(clip, [], {**CONFIG, "clips": {"gaming_layout": PLACED}}, tmp_path / "work")
-    assert g["by"] == "user" and g["cam"] == PLACED["cam"]
+    placed = {**PLACED, "safe": safe}
+    g = run.prepare(clip, [], {**CONFIG, "clips": {"gaming_layout": placed}}, tmp_path / "work")
+    assert g["by"] == "user" and g["cam"] == PLACED["cam"] and g["safe"] == safe
     out = tmp_path / "short.mp4"
     kept = run.render(clip, out, g, CONFIG)
     assert out.is_file() and _size(out) == (1080, 1920)
     assert kept["used_preset"] == "split" and kept["used_cam"] == PLACED["cam"]
+    assert kept["safe"] == safe
     assert "face" not in kept
     assert hosted_models.REFUSED == []
 

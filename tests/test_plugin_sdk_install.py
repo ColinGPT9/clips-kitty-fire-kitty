@@ -348,11 +348,6 @@ def test_install_follows_no_redirect_to_another_address(capsys, monkeypatch, app
     app.redirects = {"/plugins/": app.url + "/plugins"}
     status, answer = installer._call(app.url, "GET", "/plugins/")
     assert (status, answer) == (200, {"plugins": [], "builtin": []})
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    anchors = {re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-")
-               for h in re.findall(r"^#{1,6} +(.+?) *#*$", readme, re.M)}
-    assert installer.FROM_SOURCE.split("#", 1)[1] in anchors
-    assert re.search(r"^### From source$", readme, re.M)
 
 
 def test_install_checks_the_plugin_before_talking_to_clips_kitty(capsys, monkeypatch, app, plugin, data_dir):

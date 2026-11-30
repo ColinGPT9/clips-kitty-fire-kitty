@@ -969,7 +969,7 @@ post on their own, and the option to use your own AI key.
   YouTube's policy, not a bug, and no software can work around it. Clips Kitty
   checks after every upload and tells you if it happened instead of claiming
   success. Uploading as unlisted or private is unaffected. See
-  [README "Posting publicly"](README.md#posting-publicly).
+  [README "Posting publicly"](https://github.com/ColinGPT9/clips-studio#posting-publicly).
 
   This is new, and few people have tried it yet. If you set it up, tell us how it
   went through the Feedback Hub, whether it worked or not.

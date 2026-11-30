@@ -5,13 +5,10 @@ X, Threads, LinkedIn, Pinterest and Bluesky **in one upload**, through a
 service called [Upload-Post](https://www.upload-post.com/).
 
 It is off until you turn it on, and it needs an account with one of two
-services — **[WoopSocial](https://woopsocial.com/?via=clipskitty)** (the one to
+services: **[WoopSocial](https://woopsocial.com/)** (the one to
 start with) or **Upload-Post**. Both are bring-your-own-key:
 Clips Kitty does not resell, proxy or subsidise anything, and holds no shared
 key for either. Your account, your connected socials, your allowance.
-
-<sub>Affiliate link - Clips Kitty may earn a commission if you sign up through
-it, at no extra cost to you.</sub>
 
 ## Which one
 
@@ -76,7 +73,7 @@ Upload-Post's own page, in your own browser.
 
 ## What leaves your computer
 
-Everything else in Clips Kitty runs locally — transcription, moment detection,
+Everything else in Clips Kitty runs locally: transcription, moment detection,
 tracking, captions, rendering. This feature does not, and cannot.
 
 > When you publish this way, **the clip file and its title, description,
@@ -91,14 +88,14 @@ makes no network calls at all while it is switched off.
 **Settings → Publish through WoopSocial → On.** (Or **Upload-Post** further down, if you are using that one.)
 
 1. **Create your account** and connect your social accounts there, at
-   [WoopSocial](https://woopsocial.com/?via=clipskitty) or
+   [WoopSocial](https://woopsocial.com/) or
    [Upload-Post](https://www.upload-post.com/). The button in Settings opens
    the right site in your browser.
 2. **Copy your API key** from their dashboard.
 3. **Paste it into Clips Kitty** and press *Save and check*.
 
 If you copied the key just before switching back, Clips Kitty notices and
-offers it — one click instead of finding the box and pasting. It only ever
+offers it: one click instead of finding the box and pasting. It only ever
 reads something that looks like a key, never other clipboard contents, and it
 offers rather than applies.
 
@@ -107,7 +104,7 @@ not work is discarded rather than left looking connected.
 
 Then press **Connect your social accounts**. That opens Upload-Post's own
 page, where you link YouTube, TikTok and the rest. The page is good for 48
-hours. Come back to Clips Kitty and it updates on its own — there is nothing
+hours. Come back to Clips Kitty and it updates on its own: there is nothing
 to press.
 
 ### Why it opens a browser instead of a window inside the app
@@ -129,7 +126,7 @@ under *Profile name*.
 Open a clip in the editor and choose the **Publish** tab.
 
 1. Pick platforms, or press **Everywhere**.
-2. Check the title, description and hashtags — they come from the clip.
+2. Check the title, description and hashtags: they come from the clip.
 3. Press **Publish**.
 
 One upload happens, and Upload-Post distributes it. You do not upload the clip
@@ -144,7 +141,7 @@ is what gets uploaded. Apply your edits first.
 ## Publishing a batch
 
 **Clip Editor → Publish all.** It asks before doing anything, and tells you
-exactly how many posts that means — twelve clips across four platforms is
+exactly how many posts that means: twelve clips across four platforms is
 forty-eight posts.
 
 Leave **Space them out** on. Posting a dozen clips at the same moment reads as
@@ -162,7 +159,7 @@ Written once, in the Publish tab, and used everywhere. Each clip starts with
 the title, description and hashtags Clips Kitty generated for it.
 
 Anything in **Settings → Added to every description** is appended to every
-post — links to your Twitch, your Discord, whatever should always be there.
+post: links to your Twitch, your Discord, whatever should always be there.
 
 Hashtags are typed as one line (`#gaming #twitch #clips`) and sent per
 platform.
@@ -171,7 +168,7 @@ platform.
 
 Under **Per-platform wording**, each selected platform folds open with its own
 title, description and first comment. Fill one in and it overrides the common
-text for that platform only — an Instagram caption cannot change your YouTube
+text for that platform only: an Instagram caption cannot change your YouTube
 title.
 
 Leave them blank and every platform uses the common text.
@@ -188,7 +185,7 @@ work and do nothing.
 
 ## First comments
 
-Some platforms take a comment posted under the clip — useful for the links
+Some platforms take a comment posted under the clip, useful for the links
 that suppress reach in a caption.
 
 Supported on YouTube, TikTok, Instagram, Facebook, X, Threads, LinkedIn and
@@ -199,9 +196,9 @@ Bluesky. **Not on Pinterest.**
 Three choices under **When**:
 
 - **Publish now.**
-- **Schedule** — pick a date and time. Your time zone goes with it, because
+- **Schedule**: pick a date and time. Your time zone goes with it, because
   Upload-Post assumes UTC otherwise and your 7pm would move. Up to a year ahead.
-- **Add to queue** — the next free slot of the posting queue you set up on
+- **Add to queue**: the next free slot of the posting queue you set up on
   Upload-Post. They cannot be combined with a specific time.
 
 ## Watching what happened, and retrying
@@ -230,15 +227,15 @@ does not support rather than letting them silently do nothing.
 
 | Platform | Separate description | Thumbnail | First comment | AI disclosure | Needs |
 |---|---|---|---|---|---|
-| YouTube | yes | yes | yes | yes | — |
+| YouTube | yes | yes | yes | yes | none |
 | TikTok | no (caption only) | no | yes | yes | paid Upload-Post plan |
-| Instagram | no (caption only) | no (cover) | yes | yes | — |
+| Instagram | no (caption only) | no (cover) | yes | yes | none |
 | Facebook | yes | yes (video posts) | yes | yes | **page ID** |
-| X | no | no | yes | yes | — |
-| Threads | no | no | yes | no | — |
-| LinkedIn | yes | yes | yes | no | — |
+| X | no | no | yes | yes | none |
+| Threads | no | no | yes | no | none |
+| LinkedIn | yes | yes | yes | no | none |
 | Pinterest | yes | no (cover) | no | yes | **board ID** |
-| Bluesky | no | no | yes | no | — |
+| Bluesky | no | no | yes | no | none |
 
 **Facebook needs a page ID and Pinterest needs a board ID.** Clips Kitty asks
 for them under *Per-platform wording* and refuses to publish without them,
@@ -251,7 +248,7 @@ Upload-Post's plans are theirs, and change; check
 trusting a number written here.
 
 At the time of writing, the free plan is **10 uploads a month** and does
-**not** include TikTok — that needs a paid plan. Clips Kitty charges nothing
+**not** include TikTok, which needs a paid plan. Clips Kitty charges nothing
 for any of this and never pays for your usage.
 
 Each social account also has its own daily limit at Upload-Post's end, which
@@ -277,7 +274,7 @@ The in-app assistant can tell you whether publishing is set up
 (`uploadpost_result`).
 
 It **cannot publish.** Posting to several public platforms at once cannot be
-taken back, so the model is never offered that tool — a person presses the
+taken back, so the model is never offered that tool: a person presses the
 button. This is the same rule the YouTube batch upload follows.
 
 ## When something goes wrong
@@ -300,4 +297,4 @@ to be updated in `ui/src/main/index.ts`.
 
 **A publish sits on "Processing" for a long time.** Large videos take a while
 at their end, and Clips Kitty stops watching after a few minutes. The upload
-is not lost — check the platform, or reopen the clip's Publish tab.
+is not lost: check the platform, or reopen the clip's Publish tab.
